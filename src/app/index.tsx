@@ -8,6 +8,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const [perfil, setPerfil] = useState<any>(null);
   const [rutasCache, setRutasCache] = useState<any[]>([]);
+  const [jornadasFiltradas, setJornadasFiltradas] = useState<any[]>([]);
   const [totalRecaudado, setTotalRecaudado] = useState(0);
   const [totalDescuentos, setTotalDescuentos] = useState(0);
   const [cargando, setCargando] = useState(true);
@@ -24,7 +25,8 @@ export default function HomeScreen() {
     if (!perfilActivo) return;
 
     const rutasDelPerfil = listaRutas.filter((ruta: any) => {
-      if (!ruta.perfilId || ruta.perfilId !== perfilActivo.nombre) return false;
+      const nombreRuta = ruta.perfilId || ruta.perfil;
+      if (nombreRuta && nombreRuta !== perfilActivo.nombre) return false;
       if (!ruta.fecha) return true;
 
       const fechaRuta = new Date(ruta.fecha).toDateString();
@@ -41,7 +43,12 @@ export default function HomeScreen() {
       return true;
     });
 
-    const sumaTotal = rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.total) || 0), 0);
+    setJornadasFiltradas(
+      [...rutasDelPerfil].sort(
+        (a: any, b: any) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+      )
+    );
+    const sumaTotal = rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.totalFinal ?? ruta.total) || 0), 0);
     const sumaDescuentos = rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.descuento || ruta.montoDescuento) || 0), 0);
 
     setTotalRecaudado(sumaTotal);
@@ -53,10 +60,10 @@ export default function HomeScreen() {
       const cargarDatosIniciales = async () => {
         try {
           setCargando(true);
-          
+
           const dataPerfil = await AsyncStorage.getItem('@cobriflex_perfil_unico');
           let perfilActivo = null;
-          
+
           if (dataPerfil) {
             perfilActivo = JSON.parse(dataPerfil);
             setPerfil(perfilActivo);
@@ -68,7 +75,7 @@ export default function HomeScreen() {
             return;
           }
 
-          const dataRutas = await AsyncStorage.getItem('@cobriflex_rutas');
+          const dataRutas = await AsyncStorage.getItem('@cobriflex_historial_jornadas');
           const listaRutas = dataRutas ? JSON.parse(dataRutas) : [];
           setRutasCache(listaRutas);
 
@@ -109,8 +116,8 @@ export default function HomeScreen() {
           <Text style={styles.emptySubtitle}>
             Para comenzar a registrar tus rutas, ganancias y métricas, primero necesitás configurar tu perfil de trabajo.
           </Text>
-          <TouchableOpacity 
-            style={styles.primaryButton} 
+          <TouchableOpacity
+            style={styles.primaryButton}
             onPress={() => router.push('/nuevo-perfil')}
             activeOpacity={0.85}
           >
@@ -134,15 +141,15 @@ export default function HomeScreen() {
 
         {/* SELECTOR DE PERÍODO */}
         <View style={styles.selectorContainer}>
-          <TouchableOpacity 
-            style={[styles.selectorBtn, filtroTipo === 'hoy' && styles.selectorBtnActive]} 
+          <TouchableOpacity
+            style={[styles.selectorBtn, filtroTipo === 'hoy' && styles.selectorBtnActive]}
             onPress={() => cambiarFiltro('hoy')}
           >
             <Text style={[styles.selectorText, filtroTipo === 'hoy' && styles.selectorTextActive]}>Hoy</Text>
           </TouchableOpacity>
-          
-          <TouchableOpacity 
-            style={[styles.selectorBtn, filtroTipo === 'mes' && styles.selectorBtnActive]} 
+
+          <TouchableOpacity
+            style={[styles.selectorBtn, filtroTipo === 'mes' && styles.selectorBtnActive]}
             onPress={() => cambiarFiltro('mes')}
           >
             <Text style={[styles.selectorText, filtroTipo === 'mes' && styles.selectorTextActive]}>Mes</Text>
@@ -178,7 +185,23 @@ export default function HomeScreen() {
         {/* RESUMEN */}
         <View style={styles.resumenSection}>
           <Text style={styles.sectionTitle}>Resumen rápido</Text>
-          <Text style={styles.resumenText}>Visualizando métricas del período seleccionado.</Text>
+          {jornadasFiltradas.length === 0 ? (
+            <Text style={styles.resumenText}>No hay jornadas en este período.</Text>
+          ) : (
+            jornadasFiltradas.map((j: any, i: number) => (
+              <View key={i} style={styles.jornadaItem}>
+                <View>
+                  <Text style={styles.jornadaZona}>{j.zona || 'Sin zona'}</Text>
+                  <Text style={styles.jornadaFecha}>
+                    {new Date(j.fecha).toLocaleDateString('es-AR')}
+                  </Text>
+                </View>
+                <Text style={styles.jornadaTotal}>
+                  $ {(j.totalFinal ?? j.total ?? 0).toLocaleString('es-AR')}
+                </Text>
+              </View>
+            ))
+          )}
         </View>
       </ScrollView>
 
@@ -197,9 +220,9 @@ export default function HomeScreen() {
             <Text style={styles.modalTitle}>{tituloAviso}</Text>
             <Text style={styles.modalMessage}>{mensajeAviso}</Text>
 
-            <TouchableOpacity 
-              style={styles.modalButtonPrimary} 
-              onPress={() => setModalAvisoVisible(false)} 
+            <TouchableOpacity
+              style={styles.modalButtonPrimary}
+              onPress={() => setModalAvisoVisible(false)}
               activeOpacity={0.85}
             >
               <Text style={styles.modalButtonPrimaryText}>Aceptar</Text>
@@ -236,6 +259,10 @@ const styles = StyleSheet.create({
   resumenSection: { borderTopWidth: 1, borderColor: '#3b2b59', paddingTop: 20 },
   sectionTitle: { color: '#f8f9fa', fontSize: 18, marginBottom: 10, fontWeight: '600' },
   resumenText: { color: '#7f8c8d' },
+  jornadaItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#241b35', borderRadius: 10, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#3b2b59' },
+  jornadaZona: { color: '#f8f9fa', fontWeight: '600', fontSize: 15 },
+  jornadaFecha: { color: '#9fa8da', fontSize: 13, marginTop: 2 },
+  jornadaTotal: { color: '#bb86fc', fontWeight: 'bold', fontSize: 16 },
   emptyContainer: { flex: 1, backgroundColor: '#151020', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
   emptyIconContainer: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#241b35', justifyContent: 'center', alignItems: 'center', marginBottom: 24, borderWidth: 1.5, borderColor: '#bb86fc' },
   emptyIconText: { color: '#bb86fc', fontSize: 28, fontWeight: 'bold' },

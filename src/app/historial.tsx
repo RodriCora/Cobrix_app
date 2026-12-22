@@ -38,6 +38,9 @@ interface ItemDesglose {
 }
 
 interface JornadaItem {
+    id?: string;
+    zonaSnapshot?: any;
+    conceptosSnapshot?: any[];
     fecha: string;
     perfil: string;
     zona: string;
@@ -117,8 +120,6 @@ export default function HistorialScreen() {
 
     const cargarHistorial = useCallback(async () => {
         try {
-            setCargando(true);
-
             const data = await AsyncStorage.getItem(
                 '@cobriflex_historial_jornadas'
             );
@@ -293,8 +294,8 @@ export default function HistorialScreen() {
                         typeof c === 'string'
                             ? c
                             : c.label ??
-                              c.nombre ??
-                              c.id;
+                            c.nombre ??
+                            c.id;
 
                     if (!id) {
                         return null;
@@ -351,8 +352,8 @@ export default function HistorialScreen() {
                         typeof c === 'string'
                             ? c
                             : c?.label ??
-                              c?.nombre ??
-                              c?.id;
+                            c?.nombre ??
+                            c?.id;
 
                     if (!id) {
                         return null;
@@ -395,6 +396,7 @@ export default function HistorialScreen() {
         nombreZona: string,
         zonas: ZonaPerfil[]
     ): ZonaPerfil | undefined => {
+        if (jornadaSeleccionada?.zonaSnapshot && nombreZona === jornadaSeleccionada.zona) { return jornadaSeleccionada.zonaSnapshot; }
         return (
             zonas.find(
                 (z) => z.nombre === nombreZona
@@ -411,7 +413,8 @@ export default function HistorialScreen() {
     const calcularTotales = (
         zona: ZonaPerfil | undefined,
         conceptos: ConceptoPerfil[],
-        cantidades: { [key: string]: any }
+        cantidades: { [key: string]: any },
+        jornadaGuardada?: any
     ) => {
         if (!zona?.valores) {
             return {
@@ -427,6 +430,11 @@ export default function HistorialScreen() {
         let subtotalSuma = 0;
         let totalRestas = 0;
         let porcentajeDescuento = 0;
+        let incluirCombustible = false;
+        let montoCombustible = 0;
+
+        const itemsGuardados =
+            jornadaGuardada?.itemsDesglose ?? [];
 
         const itemsDesglose: ItemDesglose[] = [];
 
@@ -439,26 +447,37 @@ export default function HistorialScreen() {
             if (
                 zona.conceptosActivos &&
                 zona.conceptosActivos[
-                    concepto.id
+                concepto.id
                 ] === false
             ) {
                 return;
             }
 
+            const itemGuardado =
+                itemsGuardados.find(
+                    (item: any) =>
+                        item.id === concepto.id
+                );
+
             const valorTarifa =
-                parseFloat(
-                    String(
-                        zona.valores?.[
+                itemGuardado &&
+                    concepto.tipo !== 'porcentaje'
+                    ? Number(
+                        itemGuardado.valorTarifa
+                    ) || 0
+                    : parseFloat(
+                        String(
+                            zona.valores?.[
                             concepto.id
-                        ] ?? 0
-                    )
-                ) || 0;
+                            ] ?? 0
+                        )
+                    ) || 0;
 
             const cantidad =
                 parseFloat(
                     String(
                         cantidades?.[
-                            concepto.id
+                        concepto.id
                         ] ?? 0
                     )
                 ) || 0;
@@ -493,19 +512,21 @@ export default function HistorialScreen() {
             else if (
                 concepto.tipo === 'resta'
             ) {
-                /*
-                 * Combustible se mantiene fuera
-                 * de las restas.
-                 */
+                if (cantidad > 0) {
+                    const esCombustible =
+                        concepto.id ===
+                        'combustible';
 
-                if (
-                    concepto.id !==
-                        'combustible' &&
-                    cantidad > 0
-                ) {
                     const subtotal =
-                        valorTarifa *
-                        cantidad;
+                        esCombustible
+                            ? cantidad
+                            : valorTarifa *
+                            cantidad;
+
+                    if (esCombustible) {
+                        montoCombustible =
+                            subtotal;
+                    }
 
                     totalRestas += subtotal;
 
@@ -529,7 +550,16 @@ export default function HistorialScreen() {
                 'porcentaje'
             ) {
                 porcentajeDescuento =
-                    valorTarifa;
+                    itemGuardado
+                        ? Number(
+                            itemGuardado.cantidad
+                        ) || 0
+                        : valorTarifa;
+
+                incluirCombustible =
+                    !!zona.valores?.[
+                    `${concepto.id}_incluirCombustible`
+                    ];
 
                 if (
                     porcentajeDescuento > 0
@@ -551,21 +581,60 @@ export default function HistorialScreen() {
             Math.max(
                 0,
                 subtotalSuma -
-                    totalRestas
+                totalRestas
             );
+
+        if (
+            jornadaGuardada &&
+            montoCombustible > 0 &&
+            porcentajeDescuento > 0 &&
+            jornadaGuardada.descuentoMonto !=
+            null
+        ) {
+            const esperadoIncluyendo =
+                ((jornadaGuardada.subtotalSuma -
+                    jornadaGuardada.totalRestas) *
+                    porcentajeDescuento) /
+                100;
+
+            const esperadoSinIncluir =
+                ((jornadaGuardada.subtotalSuma -
+                    (jornadaGuardada.totalRestas -
+                        montoCombustible)) *
+                    porcentajeDescuento) /
+                100;
+
+            incluirCombustible =
+                Math.abs(
+                    jornadaGuardada.descuentoMonto -
+                    esperadoIncluyendo
+                ) <=
+                Math.abs(
+                    jornadaGuardada.descuentoMonto -
+                    esperadoSinIncluir
+                );
+        }
+
+        const baseDescuento = Math.max(
+            0,
+            incluirCombustible
+                ? subtotalConRestas
+                : subtotalSuma -
+                (totalRestas - montoCombustible)
+        );
 
         const descuentoMonto =
             porcentajeDescuento > 0
-                ? (subtotalConRestas *
-                      porcentajeDescuento) /
-                  100
+                ? (baseDescuento *
+                    porcentajeDescuento) /
+                100
                 : 0;
 
         const totalFinal =
             Math.max(
                 0,
                 subtotalConRestas -
-                    descuentoMonto
+                descuentoMonto
             );
 
         return {
@@ -675,7 +744,7 @@ export default function HistorialScreen() {
             ) => {
                 const valorGuardado =
                     jornada.cantidades?.[
-                        concepto.id
+                    concepto.id
                     ];
 
                 cantidadesMapeadas[
@@ -683,11 +752,11 @@ export default function HistorialScreen() {
                 ] =
                     valorGuardado !==
                         undefined &&
-                    valorGuardado !==
+                        valorGuardado !==
                         null
                         ? String(
-                              valorGuardado
-                          )
+                            valorGuardado
+                        )
                         : '';
             }
         );
@@ -759,11 +828,11 @@ export default function HistorialScreen() {
 
             if (
                 nuevaFechaObj.getFullYear() !==
-                    a ||
+                a ||
                 nuevaFechaObj.getMonth() !==
-                    m - 1 ||
+                m - 1 ||
                 nuevaFechaObj.getDate() !==
-                    d
+                d
             ) {
                 mostrarAlerta(
                     'Fecha inválida',
@@ -789,7 +858,7 @@ export default function HistorialScreen() {
                         concepto.id
                     ] =
                         cantidadesEditadas[
-                            concepto.id
+                        concepto.id
                         ] ?? '';
                 }
             );
@@ -798,7 +867,8 @@ export default function HistorialScreen() {
                 calcularTotales(
                     zona,
                     conceptosPerfil,
-                    cantidadesLimpias
+                    cantidadesLimpias,
+                    jornadaSeleccionada
                 );
 
             try {
@@ -815,43 +885,42 @@ export default function HistorialScreen() {
                     JSON.parse(data);
 
                 const nuevaJornada: JornadaItem =
-                    {
-                        ...jornadaSeleccionada,
+                {
+                    ...jornadaSeleccionada,
 
-                        zona:
-                            zona?.nombre ||
-                            zonaEditada,
+                    zona:
+                        zona?.nombre ||
+                        zonaEditada,
 
-                        fecha:
-                            nuevaFechaObj.toISOString(),
+                    fecha:
+                        nuevaFechaObj.toISOString(),
 
-                        cantidades:
-                            cantidadesLimpias,
+                    cantidades:
+                        cantidadesLimpias,
 
-                        totalFinal:
-                            calculo.totalFinal,
+                    totalFinal:
+                        calculo.totalFinal,
 
-                        subtotalSuma:
-                            calculo.subtotalSuma,
+                    subtotalSuma:
+                        calculo.subtotalSuma,
 
-                        totalRestas:
-                            calculo.totalRestas,
+                    totalRestas:
+                        calculo.totalRestas,
 
-                        porcentajeDescuento:
-                            calculo.porcentajeDescuento,
+                    porcentajeDescuento:
+                        calculo.porcentajeDescuento,
 
-                        descuentoMonto:
-                            calculo.descuentoMonto,
+                    descuentoMonto:
+                        calculo.descuentoMonto,
 
-                        itemsDesglose:
-                            calculo.itemsDesglose,
-                    };
+                    itemsDesglose:
+                        calculo.itemsDesglose,
+                };
 
                 lista = lista.map(
                     (j) => {
                         if (
-                            j.fecha ===
-                            jornadaSeleccionada.fecha
+                            (jornadaSeleccionada.id ? j.id === jornadaSeleccionada.id : j.fecha === jornadaSeleccionada.fecha)
                         ) {
                             return nuevaJornada;
                         }
@@ -874,12 +943,17 @@ export default function HistorialScreen() {
                     false
                 );
 
-                await cargarHistorial();
-
                 mostrarAlerta(
                     'Éxito',
-                    'La jornada se actualizó correctamente.'
+                    'La jornada se actualizó correctamente.',
+                    () => {
+                        setModalDetalleVisible(false);
+                        setEsEdicion(false);
+                        setMostrarSelectorZona(false);
+                    }
                 );
+
+                await cargarHistorial();
             } catch (error) {
                 mostrarAlerta(
                     'Error',
@@ -933,8 +1007,7 @@ export default function HistorialScreen() {
 
                 lista = lista.filter(
                     (j) =>
-                        j.fecha !==
-                        jornadaSeleccionada.fecha
+                        (jornadaSeleccionada.id ? j.id !== jornadaSeleccionada.id : j.fecha !== jornadaSeleccionada.fecha)
                 );
 
                 await AsyncStorage.setItem(
@@ -1081,26 +1154,26 @@ export default function HistorialScreen() {
 
                     {jornadas.length >
                         0 && (
-                        <TouchableOpacity
-                            onPress={
-                                confirmarBorrarHistorial
-                            }
-                            style={
-                                styles.trashButton
-                            }
-                            activeOpacity={
-                                0.7
-                            }
-                        >
-                            <Text
+                            <TouchableOpacity
+                                onPress={
+                                    confirmarBorrarHistorial
+                                }
                                 style={
-                                    styles.trashIconText
+                                    styles.trashButton
+                                }
+                                activeOpacity={
+                                    0.7
                                 }
                             >
-                                🗑️
-                            </Text>
-                        </TouchableOpacity>
-                    )}
+                                <Text
+                                    style={
+                                        styles.trashIconText
+                                    }
+                                >
+                                    🗑️
+                                </Text>
+                            </TouchableOpacity>
+                        )}
                 </View>
 
                 <Text
@@ -1177,17 +1250,17 @@ export default function HistorialScreen() {
                         const fechaFormateada =
                             item.fecha
                                 ? new Date(
-                                      item.fecha
-                                  ).toLocaleDateString(
-                                      'es-AR',
-                                      {
-                                          day: '2-digit',
-                                          month: '2-digit',
-                                          year: 'numeric',
-                                          hour: '2-digit',
-                                          minute: '2-digit',
-                                      }
-                                  )
+                                    item.fecha
+                                ).toLocaleDateString(
+                                    'es-AR',
+                                    {
+                                        day: '2-digit',
+                                        month: '2-digit',
+                                        year: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                    }
+                                )
                                 : 'Fecha desconocida';
 
                         return (
@@ -1252,7 +1325,7 @@ export default function HistorialScreen() {
                                         $
                                         {Number(
                                             item.totalFinal ||
-                                                0
+                                            0
                                         ).toLocaleString(
                                             'es-AR'
                                         )}
@@ -1429,7 +1502,7 @@ export default function HistorialScreen() {
                                                     }
                                                 >
                                                     {zonasDisponibles.length >
-                                                    0 ? (
+                                                        0 ? (
                                                         zonasDisponibles.map(
                                                             (
                                                                 z,
@@ -1602,10 +1675,10 @@ export default function HistorialScreen() {
                                         •{' '}
                                         {jornadaSeleccionada?.fecha
                                             ? new Date(
-                                                  jornadaSeleccionada.fecha
-                                              ).toLocaleDateString(
-                                                  'es-AR'
-                                              )
+                                                jornadaSeleccionada.fecha
+                                            ).toLocaleDateString(
+                                                'es-AR'
+                                            )
                                             : ''}
                                     </Text>
                                 )}
@@ -1641,7 +1714,7 @@ export default function HistorialScreen() {
 
                                 {esEdicion ? (
                                     conceptosPerfil.length ===
-                                    0 ? (
+                                        0 ? (
                                         <Text
                                             style={{
                                                 color: '#8c95c8',
@@ -1668,13 +1741,30 @@ export default function HistorialScreen() {
                                                         zonasDisponibles
                                                     );
 
-                                                const activo =
-                                                    zona
-                                                        ?.conceptosActivos
-                                                        ?.[
+                                                const itemGuardado =
+                                                    jornadaSeleccionada?.itemsDesglose?.find(
+                                                        (item: any) =>
+                                                            item.id ===
                                                             concepto.id
-                                                        ] !==
-                                                    false;
+                                                    );
+
+                                                const usarGuardado =
+                                                    !!itemGuardado &&
+                                                    zonaEditada ===
+                                                    jornadaSeleccionada?.zona;
+
+                                                const tarifaPrevia =
+                                                    parseFloat(
+                                                        String(
+                                                            zona?.valores?.[concepto.id] ?? 0
+                                                        )
+                                                    ) || 0;
+
+                                                const activo =
+                                                    usarGuardado ||
+                                                    zona?.conceptosActivos?.[concepto.id] === true ||
+                                                    (zona?.conceptosActivos?.[concepto.id] === undefined &&
+                                                        tarifaPrevia > 0);
 
                                                 if (
                                                     !activo
@@ -1687,13 +1777,25 @@ export default function HistorialScreen() {
                                                         String(
                                                             zona
                                                                 ?.valores?.[
-                                                                concepto
-                                                                    .id
+                                                            concepto
+                                                                .id
                                                             ] ??
-                                                                0
+                                                            0
                                                         )
                                                     ) ||
                                                     0;
+
+                                                const tarifaMostrada =
+                                                    usarGuardado
+                                                        ? concepto.tipo ===
+                                                            'porcentaje'
+                                                            ? Number(
+                                                                itemGuardado.cantidad
+                                                            ) || 0
+                                                            : Number(
+                                                                itemGuardado.valorTarifa
+                                                            ) || 0
+                                                        : tarifa;
 
                                                 const esPorcentaje =
                                                     concepto.tipo ===
@@ -1735,13 +1837,12 @@ export default function HistorialScreen() {
                                                             >
                                                                 {esPorcentaje
                                                                     ? `Descuento: ${tarifa}%`
-                                                                    : `${
-                                                                          esResta
-                                                                              ? 'Gasto'
-                                                                              : 'Tarifa'
-                                                                      }: $${tarifa.toLocaleString(
-                                                                          'es-AR'
-                                                                      )}`}
+                                                                    : `${esResta
+                                                                        ? 'Gasto'
+                                                                        : 'Tarifa'
+                                                                    }: $${tarifa.toLocaleString(
+                                                                        'es-AR'
+                                                                    )}`}
                                                             </Text>
                                                         </View>
 
@@ -1761,7 +1862,7 @@ export default function HistorialScreen() {
                                                                     }}
                                                                 >
                                                                     {
-                                                                        tarifa
+                                                                        tarifaMostrada
                                                                     }
                                                                     %
                                                                 </Text>
@@ -1773,8 +1874,8 @@ export default function HistorialScreen() {
                                                                 }
                                                                 value={
                                                                     cantidadesEditadas[
-                                                                        concepto
-                                                                            .id
+                                                                    concepto
+                                                                        .id
                                                                     ] ??
                                                                     ''
                                                                 }
@@ -1810,16 +1911,16 @@ export default function HistorialScreen() {
                                                     ?.length
                                                     ? jornadaSeleccionada.itemsDesglose
                                                     : calcularTotales(
-                                                          obtenerZonaPerfil(
-                                                              jornadaSeleccionada?.zona ||
-                                                                  '',
-                                                              zonasDisponibles
-                                                          ),
-                                                          conceptosPerfil,
-                                                          jornadaSeleccionada?.cantidades ||
-                                                              {}
-                                                      )
-                                                          .itemsDesglose;
+                                                        obtenerZonaPerfil(
+                                                            jornadaSeleccionada?.zona ||
+                                                            '',
+                                                            zonasDisponibles
+                                                        ),
+                                                        conceptosPerfil,
+                                                        jornadaSeleccionada?.cantidades ||
+                                                        {}
+                                                    )
+                                                        .itemsDesglose;
 
                                             if (
                                                 items.length ===
@@ -1870,7 +1971,7 @@ export default function HistorialScreen() {
                                                             </Text>
 
                                                             {item.tipo ===
-                                                            'porcentaje' ? (
+                                                                'porcentaje' ? (
                                                                 <Text
                                                                     style={
                                                                         styles.ticketItemSubtext
@@ -1896,7 +1997,7 @@ export default function HistorialScreen() {
                                                                     × $
                                                                     {Number(
                                                                         item.valorTarifa ||
-                                                                            0
+                                                                        0
                                                                     ).toLocaleString(
                                                                         'es-AR'
                                                                     )}
@@ -1908,29 +2009,28 @@ export default function HistorialScreen() {
                                                             style={[
                                                                 styles.ticketItemVal,
                                                                 item.tipo ===
-                                                                    'resta' && {
+                                                                'resta' && {
                                                                     color: '#cf6679',
                                                                 },
                                                                 item.tipo ===
-                                                                    'porcentaje' && {
+                                                                'porcentaje' && {
                                                                     color: '#03dac6',
                                                                 },
                                                             ]}
                                                         >
                                                             {item.tipo ===
-                                                            'porcentaje'
+                                                                'porcentaje'
                                                                 ? `${item.cantidad}%`
-                                                                : `${
-                                                                      item.tipo ===
-                                                                      'resta'
-                                                                          ? '-$'
-                                                                          : '$'
-                                                                  }${Number(
-                                                                      item.subtotal ||
-                                                                          0
-                                                                  ).toLocaleString(
-                                                                      'es-AR'
-                                                                  )}`}
+                                                                : `${item.tipo ===
+                                                                    'resta'
+                                                                    ? '-$'
+                                                                    : '$'
+                                                                }${Number(
+                                                                    item.subtotal ||
+                                                                    0
+                                                                ).toLocaleString(
+                                                                    'es-AR'
+                                                                )}`}
                                                         </Text>
                                                     </View>
                                                 )
@@ -1951,29 +2051,30 @@ export default function HistorialScreen() {
                                     const calculoEdicion =
                                         esEdicion
                                             ? calcularTotales(
-                                                  zona,
-                                                  conceptosPerfil,
-                                                  cantidadesEditadas
-                                              )
+                                                zona,
+                                                conceptosPerfil,
+                                                cantidadesEditadas,
+                                                jornadaSeleccionada
+                                            )
                                             : null;
 
                                     const total =
                                         esEdicion
                                             ? calculoEdicion?.totalFinal ||
-                                              0
+                                            0
                                             : Number(
-                                                  jornadaSeleccionada?.totalFinal ||
-                                                      0
-                                              );
+                                                jornadaSeleccionada?.totalFinal ||
+                                                0
+                                            );
 
                                     const descuento =
                                         esEdicion
                                             ? calculoEdicion?.descuentoMonto ||
-                                              0
+                                            0
                                             : Number(
-                                                  jornadaSeleccionada?.descuentoMonto ||
-                                                      0
-                                              );
+                                                jornadaSeleccionada?.descuentoMonto ||
+                                                0
+                                            );
 
                                     return (
                                         <>
@@ -1985,31 +2086,31 @@ export default function HistorialScreen() {
 
                                             {descuento >
                                                 0 && (
-                                                <View
-                                                    style={
-                                                        styles.ticketSummaryRow
-                                                    }
-                                                >
-                                                    <Text
+                                                    <View
                                                         style={
-                                                            styles.ticketSummaryLabel
+                                                            styles.ticketSummaryRow
                                                         }
                                                     >
-                                                        Descuento
-                                                    </Text>
+                                                        <Text
+                                                            style={
+                                                                styles.ticketSummaryLabel
+                                                            }
+                                                        >
+                                                            Descuento
+                                                        </Text>
 
-                                                    <Text
-                                                        style={
-                                                            styles.ticketSummaryValue
-                                                        }
-                                                    >
-                                                        -$
-                                                        {descuento.toLocaleString(
-                                                            'es-AR'
-                                                        )}
-                                                    </Text>
-                                                </View>
-                                            )}
+                                                        <Text
+                                                            style={
+                                                                styles.ticketSummaryValue
+                                                            }
+                                                        >
+                                                            -$
+                                                            {descuento.toLocaleString(
+                                                                'es-AR'
+                                                            )}
+                                                        </Text>
+                                                    </View>
+                                                )}
 
                                             <View
                                                 style={
@@ -2266,11 +2367,11 @@ export default function HistorialScreen() {
                                     styles.modalButtonPrimary,
                                     callbackAviso
                                         ? {
-                                              flex: 1,
-                                          }
+                                            flex: 1,
+                                        }
                                         : {
-                                              width: '100%',
-                                          },
+                                            width: '100%',
+                                        },
                                 ]}
                                 onPress={() => {
                                     const callback =
@@ -2509,6 +2610,10 @@ const styles = StyleSheet.create({
 
     modalOverlay: {
         flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.75)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
     },
 
     modalBackground: {

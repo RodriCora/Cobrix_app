@@ -308,12 +308,12 @@ export default function NuevaJornadaScreen() {
               nombre: zona.nombre,
               valores:
                 zona.valores &&
-                typeof zona.valores === 'object'
+                  typeof zona.valores === 'object'
                   ? zona.valores
                   : {},
               conceptosActivos:
                 zona.conceptosActivos &&
-                typeof zona.conceptosActivos === 'object'
+                  typeof zona.conceptosActivos === 'object'
                   ? zona.conceptosActivos
                   : {},
             }));
@@ -461,6 +461,8 @@ export default function NuevaJornadaScreen() {
     let subtotalSuma = 0;
     let totalRestas = 0;
     let porcentajeDescuento = 0;
+    let montoCombustible = 0;
+    let incluirCombustible = false;
 
     const itemsDesglose: ItemDesglose[] = [];
 
@@ -479,6 +481,10 @@ export default function NuevaJornadaScreen() {
           0,
           Math.min(100, tarifa)
         );
+        incluirCombustible =
+          !!zonaActual.valores?.[
+          `${concepto.id}_incluirCombustible`
+          ];
 
         if (porcentajeDescuento > 0) {
           itemsDesglose.push({
@@ -500,7 +506,16 @@ export default function NuevaJornadaScreen() {
 
       if (cantidad <= 0) return;
 
-      const subtotal = tarifa * cantidad;
+      const esCombustible =
+        concepto.id === 'combustible';
+
+      const subtotal = esCombustible
+        ? cantidad
+        : tarifa * cantidad;
+
+      if (esCombustible) {
+        montoCombustible = subtotal;
+      }
 
       if (concepto.tipo === 'suma') {
         subtotalSuma += subtotal;
@@ -536,8 +551,16 @@ export default function NuevaJornadaScreen() {
       subtotalSuma - totalRestas
     );
 
+    const baseDescuento = Math.max(
+      0,
+      incluirCombustible
+        ? subtotalConRestas
+        : subtotalSuma -
+        (totalRestas - montoCombustible)
+    );
+
     const descuentoMonto =
-      (subtotalConRestas * porcentajeDescuento) / 100;
+      (baseDescuento * porcentajeDescuento) / 100;
 
     const totalFinal = Math.max(
       0,
@@ -794,7 +817,7 @@ export default function NuevaJornadaScreen() {
                   style={[
                     styles.zonaButton,
                     zonaActivaIndex === index &&
-                      styles.zonaButtonActive,
+                    styles.zonaButtonActive,
                   ]}
                   onPress={() =>
                     cambiarZona(index)
@@ -805,8 +828,8 @@ export default function NuevaJornadaScreen() {
                     style={[
                       styles.zonaButtonText,
                       zonaActivaIndex ===
-                        index &&
-                        styles.zonaButtonTextActive,
+                      index &&
+                      styles.zonaButtonTextActive,
                     ]}
                   >
                     {zona.nombre}
@@ -823,20 +846,24 @@ export default function NuevaJornadaScreen() {
               {conceptos.map((concepto) => {
                 const activo =
                   zonaActual.conceptosActivos?.[
-                    concepto.id
+                  concepto.id
                   ];
 
                 if (!activo) return null;
 
                 const tarifa = toNumber(
                   zonaActual.valores?.[
-                    concepto.id
+                  concepto.id
                   ]
                 );
 
                 const esPorcentaje =
                   concepto.tipo ===
                   'porcentaje';
+
+                const esCombustible =
+                  concepto.id ===
+                  'combustible';
 
                 return (
                   <View
@@ -861,7 +888,9 @@ export default function NuevaJornadaScreen() {
                       >
                         {esPorcentaje
                           ? `${tarifa}%`
-                          : `${formatMoney(
+                          : esCombustible
+                            ? 'Monto en $'
+                            : `${formatMoney(
                               tarifa
                             )} por unidad`}
                       </Text>
@@ -888,7 +917,7 @@ export default function NuevaJornadaScreen() {
                         }
                         value={
                           cantidadesActuales[
-                            concepto.id
+                          concepto.id
                           ] ?? ''
                         }
                         onChangeText={(text) =>
@@ -929,47 +958,47 @@ export default function NuevaJornadaScreen() {
 
             {datosCalculados.totalRestas >
               0 && (
-              <View style={styles.resumenRow}>
-                <Text style={styles.resumenLabel}>
-                  Gastos
-                </Text>
+                <View style={styles.resumenRow}>
+                  <Text style={styles.resumenLabel}>
+                    Gastos
+                  </Text>
 
-                <Text
-                  style={[
-                    styles.resumenValue,
-                    styles.restasText,
-                  ]}
-                >
-                  -{formatMoney(
-                    datosCalculados.totalRestas
-                  )}
-                </Text>
-              </View>
-            )}
+                  <Text
+                    style={[
+                      styles.resumenValue,
+                      styles.restasText,
+                    ]}
+                  >
+                    -{formatMoney(
+                      datosCalculados.totalRestas
+                    )}
+                  </Text>
+                </View>
+              )}
 
             {datosCalculados.descuentoMonto >
               0 && (
-              <View style={styles.resumenRow}>
-                <Text style={styles.resumenLabel}>
-                  Descuento (
-                  {
-                    datosCalculados.porcentajeDescuento
-                  }
-                  %)
-                </Text>
+                <View style={styles.resumenRow}>
+                  <Text style={styles.resumenLabel}>
+                    Descuento (
+                    {
+                      datosCalculados.porcentajeDescuento
+                    }
+                    %)
+                  </Text>
 
-                <Text
-                  style={[
-                    styles.resumenValue,
-                    styles.descuentoText,
-                  ]}
-                >
-                  -{formatMoney(
-                    datosCalculados.descuentoMonto
-                  )}
-                </Text>
-              </View>
-            )}
+                  <Text
+                    style={[
+                      styles.resumenValue,
+                      styles.descuentoText,
+                    ]}
+                  >
+                    -{formatMoney(
+                      datosCalculados.descuentoMonto
+                    )}
+                  </Text>
+                </View>
+              )}
 
             <View
               style={styles.totalDivider}
@@ -1079,10 +1108,13 @@ export default function NuevaJornadaScreen() {
                           styles.ticketItemSubtext
                         }
                       >
-                        {item.tipo ===
-                        'porcentaje'
-                          ? `${item.cantidad}% de descuento`
-                          : `${item.cantidad} × ${formatMoney(
+                        {item.id ===
+                          'combustible'
+                          ? 'Monto cargado'
+                          : item.tipo ===
+                            'porcentaje'
+                            ? `${item.cantidad}% de descuento`
+                            : `${item.cantidad} × ${formatMoney(
                               item.valorTarifa
                             )}`}
                       </Text>
@@ -1092,26 +1124,25 @@ export default function NuevaJornadaScreen() {
                       style={[
                         styles.ticketItemVal,
                         item.tipo ===
-                          'resta' && {
+                        'resta' && {
                           color: '#cf6679',
                         },
                         item.tipo ===
-                          'porcentaje' && {
+                        'porcentaje' && {
                           color: '#03dac6',
                         },
                       ]}
                     >
                       {item.tipo ===
-                      'porcentaje'
+                        'porcentaje'
                         ? `${item.cantidad}%`
-                        : `${
-                            item.tipo ===
-                            'resta'
-                              ? '-'
-                              : ''
-                          }${formatMoney(
-                            item.subtotal
-                          )}`}
+                        : `${item.tipo ===
+                          'resta'
+                          ? '-'
+                          : ''
+                        }${formatMoney(
+                          item.subtotal
+                        )}`}
                     </Text>
                   </View>
                 )
