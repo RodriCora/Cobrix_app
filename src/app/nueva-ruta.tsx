@@ -1,0 +1,1686 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+type ConceptoTipo = 'suma' | 'resta' | 'porcentaje';
+
+interface ConceptoConfig {
+  id: string;
+  label: string;
+  tipo: ConceptoTipo;
+  desc: string;
+}
+
+interface ZonaConfig {
+  nombre: string;
+  valores: Record<string, string | boolean>;
+  conceptosActivos: Record<string, boolean>;
+}
+
+interface CantidadesPorZona {
+  [zonaIndex: number]: Record<string, string>;
+}
+
+interface ItemDesglose {
+  id: string;
+  label: string;
+  cantidad: number;
+  valorTarifa: number;
+  subtotal: number;
+  tipo: ConceptoTipo;
+}
+
+interface DatosJornada {
+  subtotalSuma: number;
+  totalRestas: number;
+  porcentajeDescuento: number;
+  descuentoMonto: number;
+  totalFinal: number;
+  itemsDesglose: ItemDesglose[];
+}
+
+const STORAGE_KEYS = {
+  PERFIL: '@cobriflex_perfil_unico',
+  HISTORIAL: '@cobriflex_historial_jornadas',
+} as const;
+
+const CONCEPTOS_BASE: ConceptoConfig[] = [
+  {
+    id: 'paquete',
+    label: '📦 Paquete',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'tarjeta',
+    label: '💳 Tarjeta',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'movistar',
+    label: '📱 Movistar',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'hora',
+    label: '⏱️ Hora',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'kilometro',
+    label: '📍 Kilómetro',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'viaje',
+    label: '🚚 Viaje',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'pedido',
+    label: '🛵 Pedido',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'retiro',
+    label: '💰 Retiro',
+    tipo: 'suma',
+    desc: 'Tarifa',
+  },
+  {
+    id: 'combustible',
+    label: '⛽ Combustible',
+    tipo: 'resta',
+    desc: 'Gasto',
+  },
+  {
+    id: 'descuento_porcentaje',
+    label: '📉 Descuento (%)',
+    tipo: 'porcentaje',
+    desc: 'Descuento sobre el total',
+  },
+];
+
+const ZONAS_DEFAULT: ZonaConfig[] = [
+  {
+    nombre: 'Zona Principal',
+    valores: {
+      paquete: '2',
+      tarjeta: '0',
+      movistar: '0',
+      combustible: '0',
+      descuento_porcentaje: '10',
+    },
+    conceptosActivos: {
+      paquete: true,
+      tarjeta: true,
+      movistar: true,
+      combustible: true,
+      descuento_porcentaje: true,
+    },
+  },
+  {
+    nombre: 'Zona 2',
+    valores: {
+      paquete: '3',
+      tarjeta: '0',
+      movistar: '0',
+      combustible: '0',
+      descuento_porcentaje: '5',
+    },
+    conceptosActivos: {
+      paquete: true,
+      tarjeta: true,
+      movistar: true,
+      combustible: true,
+      descuento_porcentaje: true,
+    },
+  },
+];
+
+const toNumber = (value: unknown): number => {
+  const parsed = Number.parseFloat(
+    String(value ?? '0').replace(',', '.')
+  );
+
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const formatMoney = (value: number): string => {
+  return `$${Math.round(value).toLocaleString('es-AR')}`;
+};
+
+const normalizarConceptos = (
+  personalizados: unknown
+): ConceptoConfig[] => {
+  const conceptosPorId = new Map<string, ConceptoConfig>();
+
+  CONCEPTOS_BASE.forEach((concepto) => {
+    conceptosPorId.set(concepto.id, concepto);
+  });
+
+  if (Array.isArray(personalizados)) {
+    personalizados.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+
+      const concepto = item as Partial<ConceptoConfig>;
+
+      if (
+        typeof concepto.id !== 'string' ||
+        typeof concepto.label !== 'string' ||
+        !['suma', 'resta', 'porcentaje'].includes(
+          concepto.tipo as string
+        )
+      ) {
+        return;
+      }
+
+      conceptosPorId.set(concepto.id, {
+        id: concepto.id,
+        label: concepto.label,
+        tipo: concepto.tipo as ConceptoTipo,
+        desc: concepto.desc ?? 'Tarifa',
+      });
+    });
+  }
+
+  return Array.from(conceptosPorId.values());
+};
+
+const crearCantidadesIniciales = (
+  cantidadZonas: number
+): CantidadesPorZona => {
+  const resultado: CantidadesPorZona = {};
+
+  for (let index = 0; index < cantidadZonas; index++) {
+    resultado[index] = {};
+  }
+
+  return resultado;
+};
+
+export default function NuevaJornadaScreen() {
+  const router = useRouter();
+
+  const [nombrePerfil, setNombrePerfil] = useState('Mi Negocio');
+  const [zonas, setZonas] = useState<ZonaConfig[]>([]);
+  const [conceptos, setConceptos] =
+    useState<ConceptoConfig[]>(CONCEPTOS_BASE);
+
+  const [zonaActivaIndex, setZonaActivaIndex] = useState(0);
+
+  const [cantidadesPorZona, setCantidadesPorZona] =
+    useState<CantidadesPorZona>({});
+
+  const [cargando, setCargando] = useState(true);
+
+  const [modalTicketVisible, setModalTicketVisible] =
+    useState(false);
+
+  const [modalAvisoVisible, setModalAvisoVisible] =
+    useState(false);
+
+  const [tituloAviso, setTituloAviso] = useState('');
+  const [mensajeAviso, setMensajeAviso] = useState('');
+
+  /*
+   * IMPORTANTE:
+   * Ya no guardamos funciones/callbacks dentro de useState.
+   *
+   * Este estado simplemente indica si después de cerrar
+   * el aviso debemos volver a la pantalla anterior.
+   */
+  const [volverDespuesDelAviso, setVolverDespuesDelAviso] =
+    useState(false);
+
+  /*
+   * ============================================================
+   * CARGA DE CONFIGURACIÓN
+   * ============================================================
+   */
+
+  const cargarPerfilYZonas = useCallback(async () => {
+    try {
+      const perfilGuardado = await AsyncStorage.getItem(
+        STORAGE_KEYS.PERFIL
+      );
+
+      if (!perfilGuardado) {
+        setZonas(ZONAS_DEFAULT);
+        setConceptos(CONCEPTOS_BASE);
+        setCantidadesPorZona(
+          crearCantidadesIniciales(ZONAS_DEFAULT.length)
+        );
+        return;
+      }
+
+      let data: any;
+
+      try {
+        data = JSON.parse(perfilGuardado);
+      } catch {
+        throw new Error('Configuración del perfil inválida');
+      }
+
+      if (
+        typeof data?.nombre === 'string' &&
+        data.nombre.trim()
+      ) {
+        setNombrePerfil(data.nombre.trim());
+      }
+
+      setConceptos(
+        normalizarConceptos(data?.conceptosPersonalizados)
+      );
+
+      const zonasGuardadas = Array.isArray(data?.zonas)
+        ? data.zonas
+        : [];
+
+      if (zonasGuardadas.length > 0) {
+        const zonasValidas: ZonaConfig[] =
+          zonasGuardadas
+            .filter(
+              (zona: any) =>
+                zona &&
+                typeof zona.nombre === 'string'
+            )
+            .map((zona: any) => ({
+              nombre: zona.nombre,
+              valores:
+                zona.valores &&
+                typeof zona.valores === 'object'
+                  ? zona.valores
+                  : {},
+              conceptosActivos:
+                zona.conceptosActivos &&
+                typeof zona.conceptosActivos === 'object'
+                  ? zona.conceptosActivos
+                  : {},
+            }));
+
+        if (zonasValidas.length > 0) {
+          setZonas(zonasValidas);
+          setZonaActivaIndex(0);
+          setCantidadesPorZona(
+            crearCantidadesIniciales(zonasValidas.length)
+          );
+        } else {
+          setZonas(ZONAS_DEFAULT);
+          setCantidadesPorZona(
+            crearCantidadesIniciales(
+              ZONAS_DEFAULT.length
+            )
+          );
+        }
+      } else {
+        setZonas(ZONAS_DEFAULT);
+        setCantidadesPorZona(
+          crearCantidadesIniciales(ZONAS_DEFAULT.length)
+        );
+      }
+    } catch (error) {
+      console.error(
+        'Error cargando perfil y zonas:',
+        error
+      );
+
+      setZonas(ZONAS_DEFAULT);
+      setConceptos(CONCEPTOS_BASE);
+      setCantidadesPorZona(
+        crearCantidadesIniciales(ZONAS_DEFAULT.length)
+      );
+
+      setTituloAviso('Error');
+      setMensajeAviso(
+        'No se pudo cargar la configuración. Se utilizará una configuración predeterminada.'
+      );
+      setVolverDespuesDelAviso(false);
+      setModalAvisoVisible(true);
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    cargarPerfilYZonas();
+  }, [cargarPerfilYZonas]);
+
+  /*
+   * ============================================================
+   * ALERTAS
+   * ============================================================
+   */
+
+  const mostrarAlerta = useCallback(
+    (
+      titulo: string,
+      mensaje: string,
+      volver = false
+    ) => {
+      setTituloAviso(titulo);
+      setMensajeAviso(mensaje);
+      setVolverDespuesDelAviso(volver);
+      setModalAvisoVisible(true);
+    },
+    []
+  );
+
+  const cerrarAlerta = useCallback(() => {
+    const debeVolver = volverDespuesDelAviso;
+
+    setModalAvisoVisible(false);
+    setVolverDespuesDelAviso(false);
+
+    /*
+     * La navegación ocurre después de cerrar el modal
+     * y no mediante una función almacenada en estado.
+     */
+    if (debeVolver) {
+      setTimeout(() => {
+        router.back();
+      }, 0);
+    }
+  }, [volverDespuesDelAviso, router]);
+
+  /*
+   * ============================================================
+   * ZONA ACTUAL
+   * ============================================================
+   */
+
+  const zonaActual = zonas[zonaActivaIndex];
+
+  const cantidadesActuales =
+    cantidadesPorZona[zonaActivaIndex] ?? {};
+
+  /*
+   * ============================================================
+   * INPUTS
+   * ============================================================
+   */
+
+  const handleCantidadChange = useCallback(
+    (conceptoId: string, texto: string) => {
+      const limpio = texto
+        .replace(/[^0-9.,]/g, '')
+        .replace(',', '.');
+
+      setCantidadesPorZona((prev) => ({
+        ...prev,
+        [zonaActivaIndex]: {
+          ...(prev[zonaActivaIndex] ?? {}),
+          [conceptoId]: limpio,
+        },
+      }));
+    },
+    [zonaActivaIndex]
+  );
+
+  const cambiarZona = useCallback((index: number) => {
+    setZonaActivaIndex(index);
+  }, []);
+
+  /*
+   * ============================================================
+   * CÁLCULO DEL TICKET
+   * ============================================================
+   */
+
+  const datosCalculados = useMemo<DatosJornada>(() => {
+    if (!zonaActual) {
+      return {
+        subtotalSuma: 0,
+        totalRestas: 0,
+        porcentajeDescuento: 0,
+        descuentoMonto: 0,
+        totalFinal: 0,
+        itemsDesglose: [],
+      };
+    }
+
+    let subtotalSuma = 0;
+    let totalRestas = 0;
+    let porcentajeDescuento = 0;
+
+    const itemsDesglose: ItemDesglose[] = [];
+
+    conceptos.forEach((concepto) => {
+      const activo =
+        zonaActual.conceptosActivos?.[concepto.id];
+
+      if (!activo) return;
+
+      const tarifa = toNumber(
+        zonaActual.valores?.[concepto.id]
+      );
+
+      if (concepto.tipo === 'porcentaje') {
+        porcentajeDescuento = Math.max(
+          0,
+          Math.min(100, tarifa)
+        );
+
+        if (porcentajeDescuento > 0) {
+          itemsDesglose.push({
+            id: concepto.id,
+            label: concepto.label,
+            cantidad: porcentajeDescuento,
+            valorTarifa: 0,
+            subtotal: 0,
+            tipo: 'porcentaje',
+          });
+        }
+
+        return;
+      }
+
+      const cantidad = toNumber(
+        cantidadesActuales[concepto.id]
+      );
+
+      if (cantidad <= 0) return;
+
+      const subtotal = tarifa * cantidad;
+
+      if (concepto.tipo === 'suma') {
+        subtotalSuma += subtotal;
+
+        itemsDesglose.push({
+          id: concepto.id,
+          label: concepto.label,
+          cantidad,
+          valorTarifa: tarifa,
+          subtotal,
+          tipo: 'suma',
+        });
+
+        return;
+      }
+
+      if (concepto.tipo === 'resta') {
+        totalRestas += subtotal;
+
+        itemsDesglose.push({
+          id: concepto.id,
+          label: concepto.label,
+          cantidad,
+          valorTarifa: tarifa,
+          subtotal,
+          tipo: 'resta',
+        });
+      }
+    });
+
+    const subtotalConRestas = Math.max(
+      0,
+      subtotalSuma - totalRestas
+    );
+
+    const descuentoMonto =
+      (subtotalConRestas * porcentajeDescuento) / 100;
+
+    const totalFinal = Math.max(
+      0,
+      subtotalConRestas - descuentoMonto
+    );
+
+    return {
+      subtotalSuma,
+      totalRestas,
+      porcentajeDescuento,
+      descuentoMonto,
+      totalFinal,
+      itemsDesglose,
+    };
+  }, [
+    zonaActual,
+    conceptos,
+    cantidadesActuales,
+  ]);
+
+  /*
+   * ============================================================
+   * CONFIRMAR
+   * ============================================================
+   */
+
+  const confirmarGuardado = useCallback(() => {
+    if (datosCalculados.totalFinal <= 0) {
+      mostrarAlerta(
+        'Jornada vacía',
+        'Cargá al menos una cantidad antes de confirmar la jornada.'
+      );
+      return;
+    }
+
+    setModalTicketVisible(true);
+  }, [
+    datosCalculados.totalFinal,
+    mostrarAlerta,
+  ]);
+
+  /*
+   * ============================================================
+   * GUARDAR
+   * ============================================================
+   */
+
+  const ejecutarGuardadoFinal = useCallback(async () => {
+    if (!zonaActual) return;
+
+    try {
+      setModalTicketVisible(false);
+
+      const cantidades = {
+        ...(cantidadesPorZona[zonaActivaIndex] ?? {}),
+      };
+
+      const nuevaJornadaData = {
+        id: `jornada_${Date.now()}_${Math.random()
+          .toString(36)
+          .slice(2, 8)}`,
+
+        fecha: new Date().toISOString(),
+
+        perfil: nombrePerfil,
+
+        zona: zonaActual.nombre,
+
+        cantidades,
+
+        zonaSnapshot: {
+          nombre: zonaActual.nombre,
+          valores: {
+            ...(zonaActual.valores ?? {}),
+          },
+          conceptosActivos: {
+            ...(zonaActual.conceptosActivos ?? {}),
+          },
+        },
+
+        conceptosSnapshot: conceptos.map(
+          (concepto) => ({
+            id: concepto.id,
+            label: concepto.label,
+            tipo: concepto.tipo,
+            desc: concepto.desc,
+          })
+        ),
+
+        itemsDesglose:
+          datosCalculados.itemsDesglose.map(
+            (item) => ({
+              ...item,
+            })
+          ),
+
+        subtotalSuma:
+          datosCalculados.subtotalSuma,
+
+        totalRestas:
+          datosCalculados.totalRestas,
+
+        porcentajeDescuento:
+          datosCalculados.porcentajeDescuento,
+
+        descuentoMonto:
+          datosCalculados.descuentoMonto,
+
+        totalFinal:
+          datosCalculados.totalFinal,
+      };
+
+      const historialAnterior =
+        await AsyncStorage.getItem(
+          STORAGE_KEYS.HISTORIAL
+        );
+
+      let historial: any[] = [];
+
+      if (historialAnterior) {
+        try {
+          const parsed = JSON.parse(
+            historialAnterior
+          );
+
+          if (Array.isArray(parsed)) {
+            historial = parsed;
+          }
+        } catch {
+          historial = [];
+        }
+      }
+
+      historial.unshift(nuevaJornadaData);
+
+      await AsyncStorage.setItem(
+        STORAGE_KEYS.HISTORIAL,
+        JSON.stringify(historial)
+      );
+
+      /*
+       * NO navegamos acá.
+       *
+       * Primero mostramos el aviso.
+       * cerrarAlerta() será quien navegue después.
+       */
+      mostrarAlerta(
+        '¡Jornada guardada!',
+        `Se guardó correctamente por ${formatMoney(
+          datosCalculados.totalFinal
+        )}.`,
+        true
+      );
+    } catch (error) {
+      console.error(
+        'Error guardando jornada:',
+        error
+      );
+
+      mostrarAlerta(
+        'Error',
+        'No se pudo guardar la jornada. Intentá nuevamente.'
+      );
+    }
+  }, [
+    zonaActual,
+    cantidadesPorZona,
+    zonaActivaIndex,
+    nombrePerfil,
+    conceptos,
+    datosCalculados,
+    mostrarAlerta,
+  ]);
+
+  /*
+   * ============================================================
+   * LOADING
+   * ============================================================
+   */
+
+  if (cargando) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator
+          size="large"
+          color="#bb86fc"
+        />
+
+        <Text style={styles.loadingText}>
+          Cargando configuración...
+        </Text>
+      </View>
+    );
+  }
+
+  /*
+   * ============================================================
+   * RENDER
+   * ============================================================
+   */
+
+  return (
+    <SafeAreaView
+      style={styles.container}
+      edges={['top', 'left', 'right']}
+    >
+      <View style={styles.headerContainer}>
+        <View style={styles.headerTopRow}>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={styles.backButton}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.backButtonText}>
+              ←
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.screenTitle}>
+              Nueva Jornada
+            </Text>
+
+            <Text style={styles.headerSubtitle}>
+              {nombrePerfil}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={
+          Platform.OS === 'ios'
+            ? 'padding'
+            : undefined
+        }
+      >
+        <ScrollView
+          style={styles.scrollContainer}
+          contentContainerStyle={
+            styles.scrollContent
+          }
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* ZONAS */}
+
+          {zonas.length > 1 && (
+            <View style={styles.zonasContainer}>
+              {zonas.map((zona, index) => (
+                <TouchableOpacity
+                  key={`zona-${index}-${zona.nombre}`}
+                  style={[
+                    styles.zonaButton,
+                    zonaActivaIndex === index &&
+                      styles.zonaButtonActive,
+                  ]}
+                  onPress={() =>
+                    cambiarZona(index)
+                  }
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.zonaButtonText,
+                      zonaActivaIndex ===
+                        index &&
+                        styles.zonaButtonTextActive,
+                    ]}
+                  >
+                    {zona.nombre}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {/* CONCEPTOS */}
+
+          {zonaActual && (
+            <View>
+              {conceptos.map((concepto) => {
+                const activo =
+                  zonaActual.conceptosActivos?.[
+                    concepto.id
+                  ];
+
+                if (!activo) return null;
+
+                const tarifa = toNumber(
+                  zonaActual.valores?.[
+                    concepto.id
+                  ]
+                );
+
+                const esPorcentaje =
+                  concepto.tipo ===
+                  'porcentaje';
+
+                return (
+                  <View
+                    key={`concepto-${concepto.id}`}
+                    style={styles.conceptCard}
+                  >
+                    <View
+                      style={styles.conceptInfo}
+                    >
+                      <Text
+                        style={
+                          styles.conceptLabel
+                        }
+                      >
+                        {concepto.label}
+                      </Text>
+
+                      <Text
+                        style={
+                          styles.conceptTarifa
+                        }
+                      >
+                        {esPorcentaje
+                          ? `${tarifa}%`
+                          : `${formatMoney(
+                              tarifa
+                            )} por unidad`}
+                      </Text>
+                    </View>
+
+                    {esPorcentaje ? (
+                      <View
+                        style={
+                          styles.valorFijoContainer
+                        }
+                      >
+                        <Text
+                          style={
+                            styles.valorFijoText
+                          }
+                        >
+                          {tarifa}%
+                        </Text>
+                      </View>
+                    ) : (
+                      <TextInput
+                        style={
+                          styles.cantidadInput
+                        }
+                        value={
+                          cantidadesActuales[
+                            concepto.id
+                          ] ?? ''
+                        }
+                        onChangeText={(text) =>
+                          handleCantidadChange(
+                            concepto.id,
+                            text
+                          )
+                        }
+                        keyboardType="decimal-pad"
+                        placeholder="0"
+                        placeholderTextColor="#555"
+                      />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {/* RESUMEN */}
+
+          <View style={styles.resumenCard}>
+            <Text style={styles.resumenTitle}>
+              Resumen
+            </Text>
+
+            <View style={styles.resumenRow}>
+              <Text style={styles.resumenLabel}>
+                Subtotal
+              </Text>
+
+              <Text style={styles.resumenValue}>
+                {formatMoney(
+                  datosCalculados.subtotalSuma
+                )}
+              </Text>
+            </View>
+
+            {datosCalculados.totalRestas >
+              0 && (
+              <View style={styles.resumenRow}>
+                <Text style={styles.resumenLabel}>
+                  Gastos
+                </Text>
+
+                <Text
+                  style={[
+                    styles.resumenValue,
+                    styles.restasText,
+                  ]}
+                >
+                  -{formatMoney(
+                    datosCalculados.totalRestas
+                  )}
+                </Text>
+              </View>
+            )}
+
+            {datosCalculados.descuentoMonto >
+              0 && (
+              <View style={styles.resumenRow}>
+                <Text style={styles.resumenLabel}>
+                  Descuento (
+                  {
+                    datosCalculados.porcentajeDescuento
+                  }
+                  %)
+                </Text>
+
+                <Text
+                  style={[
+                    styles.resumenValue,
+                    styles.descuentoText,
+                  ]}
+                >
+                  -{formatMoney(
+                    datosCalculados.descuentoMonto
+                  )}
+                </Text>
+              </View>
+            )}
+
+            <View
+              style={styles.totalDivider}
+            />
+
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>
+                TOTAL
+              </Text>
+
+              <Text style={styles.totalValue}>
+                {formatMoney(
+                  datosCalculados.totalFinal
+                )}
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.confirmButton}
+            onPress={confirmarGuardado}
+            activeOpacity={0.85}
+          >
+            <Text
+              style={
+                styles.confirmButtonText
+              }
+            >
+              Confirmar Jornada
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* ======================================================
+          MODAL TICKET
+      ====================================================== */}
+
+      <Modal
+        animationType="fade"
+        transparent
+        visible={modalTicketVisible}
+        onRequestClose={() =>
+          setModalTicketVisible(false)
+        }
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.ticketCard}>
+            <Text
+              style={styles.ticketBadge}
+            >
+              COBRIFLEX
+            </Text>
+
+            <Text
+              style={styles.ticketTitle}
+            >
+              Resumen de Jornada
+            </Text>
+
+            <View
+              style={styles.ticketInfoBox}
+            >
+              <Text
+                style={styles.ticketInfoText}
+              >
+                {nombrePerfil}
+              </Text>
+
+              <Text
+                style={styles.ticketInfoText}
+              >
+                {zonaActual?.nombre ??
+                  'Sin zona'}
+              </Text>
+            </View>
+
+            <ScrollView
+              style={styles.ticketScrollBody}
+              showsVerticalScrollIndicator={
+                false
+              }
+            >
+              {datosCalculados.itemsDesglose.map(
+                (item, index) => (
+                  <View
+                    key={`ticket-${item.id}-${item.tipo}-${index}`}
+                    style={
+                      styles.ticketItemRow
+                    }
+                  >
+                    <View
+                      style={{
+                        flex: 1,
+                      }}
+                    >
+                      <Text
+                        style={
+                          styles.ticketItemLabel
+                        }
+                      >
+                        {item.label}
+                      </Text>
+
+                      <Text
+                        style={
+                          styles.ticketItemSubtext
+                        }
+                      >
+                        {item.tipo ===
+                        'porcentaje'
+                          ? `${item.cantidad}% de descuento`
+                          : `${item.cantidad} × ${formatMoney(
+                              item.valorTarifa
+                            )}`}
+                      </Text>
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.ticketItemVal,
+                        item.tipo ===
+                          'resta' && {
+                          color: '#cf6679',
+                        },
+                        item.tipo ===
+                          'porcentaje' && {
+                          color: '#03dac6',
+                        },
+                      ]}
+                    >
+                      {item.tipo ===
+                      'porcentaje'
+                        ? `${item.cantidad}%`
+                        : `${
+                            item.tipo ===
+                            'resta'
+                              ? '-'
+                              : ''
+                          }${formatMoney(
+                            item.subtotal
+                          )}`}
+                    </Text>
+                  </View>
+                )
+              )}
+            </ScrollView>
+
+            <View
+              style={styles.ticketTotalContainer}
+            >
+              <Text
+                style={
+                  styles.ticketTotalLabel
+                }
+              >
+                TOTAL
+              </Text>
+
+              <Text
+                style={
+                  styles.ticketTotalValue
+                }
+              >
+                {formatMoney(
+                  datosCalculados.totalFinal
+                )}
+              </Text>
+            </View>
+
+            <View
+              style={styles.ticketActionsRow}
+            >
+              <TouchableOpacity
+                style={
+                  styles.ticketCancelButton
+                }
+                onPress={() =>
+                  setModalTicketVisible(
+                    false
+                  )
+                }
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={
+                    styles.ticketCancelButtonText
+                  }
+                >
+                  Modificar
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={
+                  styles.ticketConfirmButton
+                }
+                onPress={
+                  ejecutarGuardadoFinal
+                }
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={
+                    styles.ticketConfirmButtonText
+                  }
+                >
+                  Confirmar
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ======================================================
+          MODAL AVISO
+      ====================================================== */}
+
+      <Modal
+        animationType="fade"
+        transparent
+        visible={modalAvisoVisible}
+        onRequestClose={cerrarAlerta}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View
+              style={
+                styles.modalIconContainer
+              }
+            >
+              <Text
+                style={styles.modalIconText}
+              >
+                ✨
+              </Text>
+            </View>
+
+            <Text style={styles.modalTitle}>
+              {tituloAviso}
+            </Text>
+
+            <Text
+              style={styles.modalMessage}
+            >
+              {mensajeAviso}
+            </Text>
+
+            <TouchableOpacity
+              style={
+                styles.modalButtonPrimary
+              }
+              onPress={cerrarAlerta}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={
+                  styles.modalButtonPrimaryText
+                }
+              >
+                Aceptar
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0f0c1b',
+  },
+
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#0f0c1b',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  loadingText: {
+    color: '#8c95c8',
+    marginTop: 12,
+  },
+
+  headerContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+    backgroundColor: '#0f0c1b',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1d1530',
+  },
+
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#1b132d',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#2d204a',
+  },
+
+  backButtonText: {
+    color: '#bb86fc',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+
+  headerTitleContainer: {
+    flex: 1,
+    marginLeft: 12,
+  },
+
+  screenTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#f8f9fa',
+  },
+
+  headerSubtitle: {
+    fontSize: 12,
+    color: '#9fa8da',
+    marginTop: 2,
+  },
+
+  keyboardView: {
+    flex: 1,
+  },
+
+  scrollContainer: {
+    flex: 1,
+  },
+
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 40,
+  },
+
+  zonasContainer: {
+    flexDirection: 'row',
+    marginBottom: 16,
+    gap: 8,
+  },
+
+  zonaButton: {
+    flex: 1,
+    backgroundColor: '#161026',
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#2d204a',
+  },
+
+  zonaButtonActive: {
+    backgroundColor: '#bb86fc',
+    borderColor: '#bb86fc',
+  },
+
+  zonaButtonText: {
+    color: '#9fa8da',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  zonaButtonTextActive: {
+    color: '#0f0c1b',
+    fontWeight: 'bold',
+  },
+
+  conceptCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#161026',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#251b3d',
+  },
+
+  conceptInfo: {
+    flex: 1,
+    marginRight: 12,
+  },
+
+  conceptLabel: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+
+  conceptTarifa: {
+    color: '#8c95c8',
+    fontSize: 12,
+    marginTop: 3,
+  },
+
+  cantidadInput: {
+    width: 70,
+    height: 42,
+    backgroundColor: '#0f0c1b',
+    borderWidth: 1,
+    borderColor: '#3b2b5a',
+    borderRadius: 10,
+    color: '#ffffff',
+    textAlign: 'center',
+    fontSize: 16,
+  },
+
+  valorFijoContainer: {
+    minWidth: 70,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: '#0f0c1b',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#3b2b5a',
+  },
+
+  valorFijoText: {
+    color: '#bb86fc',
+    fontWeight: 'bold',
+  },
+
+  resumenCard: {
+    backgroundColor: '#161026',
+    borderRadius: 16,
+    padding: 18,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#3b2b5a',
+  },
+
+  resumenTitle: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: 'bold',
+    marginBottom: 14,
+  },
+
+  resumenRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+
+  resumenLabel: {
+    color: '#9fa8da',
+    fontSize: 13,
+  },
+
+  resumenValue: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  restasText: {
+    color: '#cf6679',
+  },
+
+  descuentoText: {
+    color: '#03dac6',
+  },
+
+  totalDivider: {
+    height: 1,
+    backgroundColor: '#2d204a',
+    marginVertical: 12,
+  },
+
+  totalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+
+  totalLabel: {
+    color: '#bb86fc',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+
+  totalValue: {
+    color: '#ffffff',
+    fontSize: 24,
+    fontWeight: '900',
+  },
+
+  confirmButton: {
+    backgroundColor: '#bb86fc',
+    borderRadius: 13,
+    paddingVertical: 15,
+    alignItems: 'center',
+    marginTop: 18,
+  },
+
+  confirmButtonText: {
+    color: '#0f0c1b',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.85)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 15,
+  },
+
+  ticketCard: {
+    backgroundColor: '#161026',
+    borderRadius: 22,
+    padding: 18,
+    width: '100%',
+    maxWidth: 390,
+    maxHeight: '92%',
+    borderWidth: 1,
+    borderColor: '#3b2b5a',
+  },
+
+  ticketBadge: {
+    color: '#bb86fc',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 2,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+
+  ticketTitle: {
+    fontSize: 19,
+    fontWeight: 'bold',
+    color: '#ffffff',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+
+  ticketInfoBox: {
+    backgroundColor: '#0f0c1b',
+    borderRadius: 10,
+    paddingVertical: 8,
+    width: '100%',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+
+  ticketInfoText: {
+    fontSize: 12,
+    color: '#b0b8df',
+  },
+
+  ticketScrollBody: {
+    maxHeight: 220,
+    marginBottom: 12,
+  },
+
+  ticketItemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+
+  ticketItemLabel: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  ticketItemSubtext: {
+    color: '#8c95c8',
+    fontSize: 11,
+    marginTop: 2,
+  },
+
+  ticketItemVal: {
+    color: '#bb86fc',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+
+  ticketTotalContainer: {
+    backgroundColor: '#0f0c1b',
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#bb86fc',
+  },
+
+  ticketTotalLabel: {
+    color: '#bb86fc',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+
+  ticketTotalValue: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '900',
+  },
+
+  ticketActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+
+  ticketCancelButton: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#3b2b5a',
+  },
+
+  ticketCancelButtonText: {
+    color: '#9fa8da',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  ticketConfirmButton: {
+    flex: 1,
+    backgroundColor: '#bb86fc',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+
+  ticketConfirmButtonText: {
+    color: '#0f0c1b',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+
+  modalContent: {
+    backgroundColor: '#161026',
+    borderRadius: 20,
+    padding: 20,
+    width: '85%',
+    maxWidth: 320,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#3b2b5a',
+  },
+
+  modalIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#1b132d',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#bb86fc',
+  },
+
+  modalIconText: {
+    fontSize: 20,
+  },
+
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    color: '#f8f9fa',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+
+  modalMessage: {
+    fontSize: 13,
+    color: '#9fa8da',
+    textAlign: 'center',
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+
+  modalButtonPrimary: {
+    backgroundColor: '#bb86fc',
+    borderRadius: 12,
+    paddingVertical: 12,
+    width: '100%',
+    alignItems: 'center',
+  },
+
+  modalButtonPrimaryText: {
+    color: '#0f0c1b',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+});
