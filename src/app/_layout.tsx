@@ -71,7 +71,7 @@ export default function RootLayout() {
               <View style={styles.logoContainer}>
                 <View style={styles.brandRow}>
                   <Text style={styles.titlePrimary}>Cobri</Text>
-                  <Text style={styles.titleSecondary}>Flex</Text>
+                  <Text style={styles.titleSecondary}>X</Text>
                 </View>
                 <Text style={styles.subtitleBrand}>Gestión inteligente</Text>
               </View>
@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
   titleSecondary: {
     fontSize: 48, 
     fontWeight: 'bold',
-    color: '#bb86fc',
+    color: '#7c4dff',
   },
   subtitleBrand: {
     fontSize: 14,

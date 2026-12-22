@@ -1402,7 +1402,7 @@ export default function HistorialScreen() {
                                             styles.ticketBrandBadge
                                         }
                                     >
-                                        COBRIFLEX
+                                        COBRIX
                                         {' '}
                                         DETALLE
                                     </Text>

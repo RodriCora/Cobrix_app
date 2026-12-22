@@ -1050,7 +1050,7 @@ export default function NuevaJornadaScreen() {
             <Text
               style={styles.ticketBadge}
             >
-              COBRIFLEX
+              COBRIX
             </Text>
 
             <Text

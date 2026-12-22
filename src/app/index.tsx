@@ -110,9 +110,9 @@ export default function HomeScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconContainer}>
-            <Text style={styles.emptyIconText}>CF</Text>
+            <Text style={styles.emptyIconText}>CX</Text>
           </View>
-          <Text style={styles.emptyTitle}>¡Bienvenido a Cobriflex!</Text>
+          <Text style={styles.emptyTitle}>¡Bienvenido a Cobrix!</Text>
           <Text style={styles.emptySubtitle}>
             Para comenzar a registrar tus rutas, ganancias y métricas, primero necesitás configurar tu perfil de trabajo.
           </Text>
@@ -135,7 +135,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <Text style={styles.brandTitle}>Hola, {perfil.nombre}</Text>
           <TouchableOpacity style={styles.logoCF} onPress={() => router.push('/configuracion')} activeOpacity={0.8}>
-            <Text style={styles.logoText}>CF</Text>
+            <Text style={styles.logoText}>CX</Text>
           </TouchableOpacity>
         </View>
 
