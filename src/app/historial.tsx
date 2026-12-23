@@ -1,9 +1,12 @@
+import { Ionicons } from '@expo/vector-icons';
+import AppHeader from '../components/AppHeader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
     ActivityIndicator,
     FlatList,
+    Image,
     KeyboardAvoidingView,
     Modal,
     ScrollView,
@@ -57,6 +60,7 @@ export default function HistorialScreen() {
     const router = useRouter();
 
     const [jornadas, setJornadas] = useState<JornadaItem[]>([]);
+    const [busquedaHistorial, setBusquedaHistorial] = useState('');
     const [cargando, setCargando] = useState(true);
 
     const [modalDetalleVisible, setModalDetalleVisible] =
@@ -89,6 +93,7 @@ export default function HistorialScreen() {
         useState(false);
 
     const [tituloAviso, setTituloAviso] = useState('');
+    const [avisoAutomatico, setAvisoAutomatico] = useState(false);
     const [mensajeAviso, setMensajeAviso] = useState('');
 
     const [callbackAviso, setCallbackAviso] = useState<
@@ -101,15 +106,15 @@ export default function HistorialScreen() {
      * ============================================================
      */
 
-    const mostrarAlerta = (
-        titulo: string,
-        mensaje: string,
-        onOk?: () => void
-    ) => {
+    const mostrarAlerta = (titulo: string, mensaje: string, onOk?: () => void, redirigirInicio?: boolean | string) => {
         setTituloAviso(titulo);
         setMensajeAviso(mensaje);
         setCallbackAviso(() => onOk || null);
+        setAvisoAutomatico(!!redirigirInicio);
         setModalAvisoVisible(true);
+        if (redirigirInicio) {
+            setTimeout(() => { setModalAvisoVisible(false); setTimeout(() => router.replace((typeof redirigirInicio === 'string' ? redirigirInicio : '/') as any), 350); }, 2000);
+        }
     };
 
     /*
@@ -513,9 +518,7 @@ export default function HistorialScreen() {
                 concepto.tipo === 'resta'
             ) {
                 if (cantidad > 0) {
-                    const esCombustible =
-                        concepto.id ===
-                        'combustible';
+                    const esCombustible = ['combustible','peaje','gastos_extra'].includes(concepto.id);
 
                     const subtotal =
                         esCombustible
@@ -523,7 +526,7 @@ export default function HistorialScreen() {
                             : valorTarifa *
                             cantidad;
 
-                    if (esCombustible) {
+                    if (concepto.id === 'combustible') {
                         montoCombustible =
                             subtotal;
                     }
@@ -943,15 +946,8 @@ export default function HistorialScreen() {
                     false
                 );
 
-                mostrarAlerta(
-                    'Éxito',
-                    'La jornada se actualizó correctamente.',
-                    () => {
-                        setModalDetalleVisible(false);
-                        setEsEdicion(false);
-                        setMostrarSelectorZona(false);
-                    }
-                );
+                setModalDetalleVisible(false);
+                mostrarAlerta('Éxito', 'La jornada se actualizó correctamente.', undefined, '/historial');
 
                 await cargarHistorial();
             } catch (error) {
@@ -1030,7 +1026,7 @@ export default function HistorialScreen() {
                 mostrarAlerta(
                     'Éxito',
                     'La jornada fue eliminada correctamente.'
-                );
+                , undefined, '/historial');
             } catch (error) {
                 mostrarAlerta(
                     'Error',
@@ -1067,7 +1063,7 @@ export default function HistorialScreen() {
                 mostrarAlerta(
                     'Historial vaciado',
                     'Se eliminaron todos los registros correctamente.'
-                );
+                , undefined, true);
             } catch (error) {
                 mostrarAlerta(
                     'Error',
@@ -1091,7 +1087,7 @@ export default function HistorialScreen() {
             >
                 <ActivityIndicator
                     size="large"
-                    color="#bb86fc"
+                    color="#12c07a"
                 />
             </View>
         );
@@ -1112,10 +1108,12 @@ export default function HistorialScreen() {
                 'right',
             ]}
         >
+            <Image source={require('../../assets/humo.png')} style={{ position: 'absolute', width: '100%', height: '100%', opacity: 1  }} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
             {/* ================================================== */}
             {/* HEADER */}
             {/* ================================================== */}
 
+            <AppHeader />
             <View
                 style={
                     styles.headerContainer
@@ -1126,23 +1124,7 @@ export default function HistorialScreen() {
                         styles.headerTopRow
                     }
                 >
-                    <TouchableOpacity
-                        onPress={() =>
-                            router.back()
-                        }
-                        style={
-                            styles.backButton
-                        }
-                        activeOpacity={0.7}
-                    >
-                        <Text
-                            style={
-                                styles.backButtonText
-                            }
-                        >
-                            ←
-                        </Text>
-                    </TouchableOpacity>
+                    
 
                     <Text
                         style={
@@ -1189,6 +1171,22 @@ export default function HistorialScreen() {
             {/* LISTADO */}
             {/* ================================================== */}
 
+            {jornadas.length > 0 && (
+                <View style={styles.resumenWrap}>
+                    <View style={styles.resumenCard}>
+                        <View style={styles.resumenItem}><Text style={styles.resumenLabel}>TOTAL ACUMULADO</Text><Text style={styles.resumenTotal}>${jornadas.reduce((s,j)=>s+Number(j.totalFinal||0),0).toLocaleString('es-AR',{maximumFractionDigits:0})}</Text></View>
+                        <View style={styles.resumenDivider} />
+                        <View style={styles.resumenItem}><Text style={styles.resumenLabel}>JORNADAS</Text><Text style={styles.resumenValor}>{jornadas.length}</Text></View>
+                        <View style={styles.resumenDivider} />
+                        <View style={styles.resumenItem}><Text style={styles.resumenLabel}>PROMEDIO</Text><Text style={styles.resumenValor}>${Math.round(jornadas.reduce((s,j)=>s+Number(j.totalFinal||0),0)/jornadas.length).toLocaleString('es-AR',{maximumFractionDigits:0})}</Text></View>
+                    </View>
+                    <View style={styles.buscadorBox}>
+                        <Ionicons name="search" size={18} color="#8fa89c" />
+                        <TextInput style={styles.buscadorInput} placeholder="Buscar por zona o perfil..." placeholderTextColor="#5f7268" value={busquedaHistorial} onChangeText={setBusquedaHistorial} />
+                        {busquedaHistorial.length > 0 && (<TouchableOpacity onPress={() => setBusquedaHistorial('')}><Ionicons name="close-circle" size={18} color="#8fa89c" /></TouchableOpacity>)}
+                    </View>
+                </View>
+            )}
             {jornadas.length === 0 ? (
                 <View
                     style={
@@ -1228,10 +1226,11 @@ export default function HistorialScreen() {
                         jornada para verla
                         reflejada aquí.
                     </Text>
+<TouchableOpacity style={styles.emptyButton} activeOpacity={0.85} onPress={() => router.push('/nueva-ruta')}><Ionicons name='add-circle' size={22} color='#030805' /><Text style={styles.emptyButtonText}>Nueva Jornada</Text></TouchableOpacity>
                 </View>
             ) : (
-                <FlatList
-                    data={jornadas}
+                <FlatList style={{ marginBottom: 84 }}
+                    data={jornadas.filter(j => (j.zona||'').toLowerCase().includes(busquedaHistorial.toLowerCase()) || (j.perfil||'').toLowerCase().includes(busquedaHistorial.toLowerCase()))}
                     keyExtractor={(
                         item,
                         index
@@ -1254,10 +1253,7 @@ export default function HistorialScreen() {
                                 ).toLocaleDateString(
                                     'es-AR',
                                     {
-                                        day: '2-digit',
-                                        month: '2-digit',
-                                        year: 'numeric',
-                                        hour: '2-digit',
+ hour: '2-digit',
                                         minute: '2-digit',
                                     }
                                 )
@@ -1282,6 +1278,11 @@ export default function HistorialScreen() {
                                         styles.cardIndicator
                                     }
                                 />
+                                <View style={styles.fechaBadge}>
+                                    <Text style={styles.fechaDia}>{item.fecha ? new Date(item.fecha).getDate() : '-'}</Text>
+                                    <Text style={styles.fechaMes}>{item.fecha ? new Date(item.fecha).toLocaleDateString('es-AR',{month:'short'}).replace('.','').toUpperCase() : ''}</Text>
+                                </View>
+
 
                                 <View
                                     style={
@@ -1326,9 +1327,7 @@ export default function HistorialScreen() {
                                         {Number(
                                             item.totalFinal ||
                                             0
-                                        ).toLocaleString(
-                                            'es-AR'
-                                        )}
+                                        ).toLocaleString('es-AR',{maximumFractionDigits:0})}
                                     </Text>
 
                                     <Text
@@ -1336,8 +1335,7 @@ export default function HistorialScreen() {
                                             styles.historialVerDetalle
                                         }
                                     >
-                                        Ver detalle
-                                        {' ›'}
+                                        ›
                                     </Text>
                                 </View>
                             </TouchableOpacity>
@@ -1487,7 +1485,7 @@ export default function HistorialScreen() {
 
                                                 <Text
                                                     style={{
-                                                        color: '#bb86fc',
+                                                        color: '#12c07a',
                                                         fontSize: 10,
                                                     }}
                                                 >
@@ -1544,7 +1542,7 @@ export default function HistorialScreen() {
                                                         >
                                                             <Text
                                                                 style={{
-                                                                    color: '#8c95c8',
+                                                                    color: '#93a3b8',
                                                                     fontSize: 11,
                                                                 }}
                                                             >
@@ -1599,7 +1597,7 @@ export default function HistorialScreen() {
 
                                                 <Text
                                                     style={{
-                                                        color: '#bb86fc',
+                                                        color: '#12c07a',
                                                         fontWeight:
                                                             'bold',
                                                     }}
@@ -1627,7 +1625,7 @@ export default function HistorialScreen() {
 
                                                 <Text
                                                     style={{
-                                                        color: '#bb86fc',
+                                                        color: '#12c07a',
                                                         fontWeight:
                                                             'bold',
                                                     }}
@@ -1697,7 +1695,7 @@ export default function HistorialScreen() {
                             >
                                 <Text
                                     style={{
-                                        color: '#8c95c8',
+                                        color: '#93a3b8',
                                         fontSize: 11,
                                         marginBottom: 8,
                                         textTransform:
@@ -1717,7 +1715,7 @@ export default function HistorialScreen() {
                                         0 ? (
                                         <Text
                                             style={{
-                                                color: '#8c95c8',
+                                                color: '#93a3b8',
                                                 fontSize: 12,
                                                 textAlign:
                                                     'center',
@@ -1840,9 +1838,7 @@ export default function HistorialScreen() {
                                                                     : `${esResta
                                                                         ? 'Gasto'
                                                                         : 'Tarifa'
-                                                                    }: $${tarifa.toLocaleString(
-                                                                        'es-AR'
-                                                                    )}`}
+                                                                    }: $${tarifa.toLocaleString('es-AR',{maximumFractionDigits:0})}`}
                                                             </Text>
                                                         </View>
 
@@ -1854,7 +1850,7 @@ export default function HistorialScreen() {
                                                             >
                                                                 <Text
                                                                     style={{
-                                                                        color: '#bb86fc',
+                                                                        color: '#12c07a',
                                                                         fontWeight:
                                                                             'bold',
                                                                         textAlign:
@@ -1998,9 +1994,7 @@ export default function HistorialScreen() {
                                                                     {Number(
                                                                         item.valorTarifa ||
                                                                         0
-                                                                    ).toLocaleString(
-                                                                        'es-AR'
-                                                                    )}
+                                                                    ).toLocaleString('es-AR',{maximumFractionDigits:0})}
                                                                 </Text>
                                                             )}
                                                         </View>
@@ -2014,7 +2008,7 @@ export default function HistorialScreen() {
                                                                 },
                                                                 item.tipo ===
                                                                 'porcentaje' && {
-                                                                    color: '#03dac6',
+                                                                    color: '#34d399',
                                                                 },
                                                             ]}
                                                         >
@@ -2028,9 +2022,7 @@ export default function HistorialScreen() {
                                                                 }${Number(
                                                                     item.subtotal ||
                                                                     0
-                                                                ).toLocaleString(
-                                                                    'es-AR'
-                                                                )}`}
+                                                                ).toLocaleString('es-AR',{maximumFractionDigits:0})}`}
                                                         </Text>
                                                     </View>
                                                 )
@@ -2105,9 +2097,7 @@ export default function HistorialScreen() {
                                                             }
                                                         >
                                                             -$
-                                                            {descuento.toLocaleString(
-                                                                'es-AR'
-                                                            )}
+                                                            {descuento.toLocaleString('es-AR',{maximumFractionDigits:0})}
                                                         </Text>
                                                     </View>
                                                 )}
@@ -2133,9 +2123,7 @@ export default function HistorialScreen() {
                                                     }
                                                 >
                                                     $
-                                                    {total.toLocaleString(
-                                                        'es-AR'
-                                                    )}
+                                                    {total.toLocaleString('es-AR',{maximumFractionDigits:0})}
                                                 </Text>
                                             </View>
                                         </>
@@ -2212,10 +2200,10 @@ export default function HistorialScreen() {
                                                 styles.modalButtonPrimary,
                                                 {
                                                     backgroundColor:
-                                                        '#2d204a',
+                                                        '#14532d',
                                                     marginBottom: 8,
                                                     borderColor:
-                                                        '#bb86fc',
+                                                        '#12c07a',
                                                     borderWidth: 1,
                                                 },
                                             ]}
@@ -2232,7 +2220,7 @@ export default function HistorialScreen() {
                                                 style={[
                                                     styles.modalButtonPrimaryText,
                                                     {
-                                                        color: '#bb86fc',
+                                                        color: '#12c07a',
                                                     },
                                                 ]}
                                             >
@@ -2297,19 +2285,8 @@ export default function HistorialScreen() {
                             styles.modalContent
                         }
                     >
-                        <View
-                            style={
-                                styles.modalIconContainer
-                            }
-                        >
-                            <Text
-                                style={
-                                    styles.modalIconText
-                                }
-                            >
-                                ✨
-                            </Text>
-                        </View>
+                        <Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }]  }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
+                        <Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }]  }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/logo.png')} style={{ width: 120, height: 68, marginBottom: 8 }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
 
                         <Text
                             style={
@@ -2327,7 +2304,7 @@ export default function HistorialScreen() {
                             {mensajeAviso}
                         </Text>
 
-                        <View
+                        {!avisoAutomatico && (<View
                             style={{
                                 flexDirection:
                                     'row',
@@ -2365,7 +2342,7 @@ export default function HistorialScreen() {
                             <TouchableOpacity
                                 style={[
                                     styles.modalButtonPrimary,
-                                    callbackAviso
+                                    callbackAviso ? { flex: 1, backgroundColor: '#ff5252' } : callbackAviso
                                         ? {
                                             flex: 1,
                                         }
@@ -2396,17 +2373,13 @@ export default function HistorialScreen() {
                                 }
                             >
                                 <Text
-                                    style={
-                                        styles.modalButtonPrimaryText
-                                    }
+                                    style={[styles.modalButtonPrimaryText, callbackAviso && { color: '#ffffff' }]}
                                 >
-                                    Aceptar
+
+
+                                    {callbackAviso ? 'Sí, eliminar' : 'Aceptar'}
                                 </Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-            </Modal>
+                            </TouchableOpacity></View>)}</View></View></Modal>
         </SafeAreaView>
     );
 }
@@ -2420,23 +2393,24 @@ export default function HistorialScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#0f0c1b',
+        backgroundColor: '#030805',
     },
 
     loadingContainer: {
         flex: 1,
-        backgroundColor: '#0f0c1b',
+        backgroundColor: '#030805',
         justifyContent: 'center',
         alignItems: 'center',
     },
 
-    headerContainer: {
+    topBar: { width: '100%', maxWidth: 560, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14 }, brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, logoMini: { width: 42, height: 42, borderRadius: 21 }, brandName: { fontSize: 22, fontWeight: '800', color: '#f8f9fa' },
+    headerContainer: { width: '100%', maxWidth: 560, alignSelf: 'center',
         paddingHorizontal: 20,
-        paddingTop: 12,
+        paddingTop: 0,
         paddingBottom: 14,
-        backgroundColor: '#0f0c1b',
-        borderBottomWidth: 1,
-        borderBottomColor: '#1d1530',
+        backgroundColor: 'transparent',
+        borderBottomWidth: 0,
+        borderBottomColor: 'rgba(18,192,122,0.18)',
     },
 
     headerTopRow: {
@@ -2450,15 +2424,15 @@ const styles = StyleSheet.create({
         width: 36,
         height: 36,
         borderRadius: 10,
-        backgroundColor: '#1b132d',
+        backgroundColor: '#0a1f16',
         justifyContent: 'center',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#2d204a',
+        borderColor: '#14532d',
     },
 
     backButtonText: {
-        color: '#bb86fc',
+        color: '#12c07a',
         fontSize: 20,
         fontWeight: 'bold',
     },
@@ -2473,41 +2447,36 @@ const styles = StyleSheet.create({
         width: 36,
         height: 36,
         borderRadius: 10,
-        backgroundColor: '#1b132d',
+        backgroundColor: '#0a1f16',
         justifyContent: 'center',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#2d204a',
+        borderColor: '#14532d',
     },
 
     trashIconText: {
         fontSize: 16,
     },
 
-    headerSubtitle: {
-        fontSize: 13,
-        color: '#9fa8da',
-        textTransform: 'uppercase',
-        letterSpacing: 1,
-    },
+    headerSubtitle: { color: '#8fa89c', fontSize: 14, marginTop: 3 },
 
-    scrollContent: {
+    scrollContent: { width: '100%', maxWidth: 560, alignSelf: 'center',
         paddingHorizontal: 20,
         paddingTop: 16,
-        paddingBottom: 24,
+        paddingBottom: 120,
     },
 
     conceptCard: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        backgroundColor: '#161026',
+        backgroundColor: '#030805',
         borderRadius: 16,
-        paddingVertical: 14,
+        paddingVertical: 18,
         paddingHorizontal: 14,
         marginBottom: 12,
         borderWidth: 1,
-        borderColor: '#251b3d',
+        borderColor: 'rgba(18,192,122,0.28)',
         overflow: 'hidden',
 
         shadowColor: '#000',
@@ -2526,7 +2495,7 @@ const styles = StyleSheet.create({
         top: 0,
         bottom: 0,
         width: 4,
-        backgroundColor: '#bb86fc',
+        backgroundColor: '#12c07a',
     },
 
     conceptInfoContainer: {
@@ -2543,7 +2512,7 @@ const styles = StyleSheet.create({
     },
 
     conceptTarifaText: {
-        color: '#8c95c8',
+        color: '#93a3b8',
         fontSize: 12,
     },
 
@@ -2552,55 +2521,41 @@ const styles = StyleSheet.create({
     },
 
     historialMontoText: {
-        color: '#ffffff',
-        fontSize: 17,
+        color: '#12c07a',
+        fontSize: 20,
         fontWeight: 'bold',
         marginBottom: 2,
     },
 
     historialVerDetalle: {
-        color: '#bb86fc',
-        fontSize: 11,
+        color: '#12c07a',
+        fontSize: 20,
         fontWeight: '600',
     },
 
-    emptyContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 30,
-    },
+    resumenWrap: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20 },
+    resumenCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(18,192,122,0.10)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', borderRadius: 20, paddingVertical: 18, paddingHorizontal: 16, marginBottom: 14 },
+    resumenItem: { flex: 1, alignItems: 'center' },
+    resumenDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(18,192,122,0.25)' },
+    resumenLabel: { color: '#8fa89c', fontSize: 10, fontWeight: '700', letterSpacing: 1, marginBottom: 5 },
+    resumenTotal: { color: '#12c07a', fontSize: 19, fontWeight: '800' },
+    resumenValor: { color: '#ffffff', fontSize: 19, fontWeight: '800' },
+    buscadorBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(3,8,5,0.92)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.25)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+    buscadorInput: { flex: 1, color: '#ffffff', fontSize: 15, outlineStyle: 'none' } as any,
+    fechaBadge: { width: 52, height: 52, borderRadius: 14, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center', marginLeft: 8, marginRight: 14 },
+    fechaDia: { color: '#ffffff', fontSize: 20, fontWeight: '800', lineHeight: 22 },
+    fechaMes: { color: '#12c07a', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+    emptyContainer: { width: '100%', maxWidth: 520, alignSelf: 'center', marginTop: 36, marginHorizontal: 20, alignItems: 'center', paddingVertical: 44, paddingHorizontal: 30, backgroundColor: 'rgba(10,31,22,0.55)', borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(18,192,122,0.35)', borderRadius: 24 },
 
-    emptyIconContainer: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
-        backgroundColor: '#1b132d',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 16,
-        borderWidth: 1,
-        borderColor: '#2d204a',
-    },
+    emptyIconContainer: { width: 84, height: 84, borderRadius: 42, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center', marginBottom: 18 },
 
     emptyIconText: {
         fontSize: 28,
     },
 
-    emptyTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#f8f9fa',
-        marginBottom: 6,
-        textAlign: 'center',
-    },
+    emptyTitle: { fontSize: 20, fontWeight: '800', color: '#f8f9fa', marginBottom: 8, textAlign: 'center' },
 
-    emptySubtitle: {
-        fontSize: 14,
-        color: '#9fa8da',
-        textAlign: 'center',
-        lineHeight: 20,
-    },
+    emptySubtitle: { fontSize: 14, color: '#8fa89c', textAlign: 'center', lineHeight: 21, maxWidth: 320 }, emptyButton: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#12c07a', borderRadius: 14, paddingVertical: 18, paddingHorizontal: 22, marginTop: 24 }, emptyButtonText: { color: '#030805', fontSize: 15, fontWeight: '800' },
 
     /*
      * ============================================================
@@ -2628,21 +2583,21 @@ const styles = StyleSheet.create({
     },
 
     ticketContent: {
-        backgroundColor: '#161026',
+        backgroundColor: '#030805',
         borderRadius: 22,
         padding: 16,
         width: '100%',
         maxWidth: 390,
         maxHeight: '92%',
         borderWidth: 1,
-        borderColor: '#3b2b5a',
+        borderColor: '#14532d',
     },
 
     ticketHeader: {
         alignItems: 'center',
         marginBottom: 10,
         borderBottomWidth: 1,
-        borderBottomColor: '#241a3a',
+        borderBottomColor: '#0a1f16',
         paddingBottom: 10,
     },
 
@@ -2655,7 +2610,7 @@ const styles = StyleSheet.create({
     },
 
     ticketBrandBadge: {
-        color: '#bb86fc',
+        color: '#12c07a',
         fontSize: 10,
         fontWeight: '800',
         letterSpacing: 2,
@@ -2677,7 +2632,7 @@ const styles = StyleSheet.create({
 
     ticketSubtitle: {
         fontSize: 12,
-        color: '#8c95c8',
+        color: '#93a3b8',
         textAlign: 'center',
     },
 
@@ -2700,19 +2655,19 @@ const styles = StyleSheet.create({
     },
 
     ticketItemVal: {
-        color: '#bb86fc',
+        color: '#12c07a',
         fontSize: 13,
         fontWeight: 'bold',
     },
 
     ticketItemSubtext: {
-        color: '#8c95c8',
+        color: '#93a3b8',
         fontSize: 10,
         marginTop: 2,
     },
 
     ticketEmptyText: {
-        color: '#8c95c8',
+        color: '#93a3b8',
         fontSize: 12,
         textAlign: 'center',
         marginVertical: 12,
@@ -2720,7 +2675,7 @@ const styles = StyleSheet.create({
 
     ticketDivider: {
         height: 1,
-        backgroundColor: '#241a3a',
+        backgroundColor: '#0a1f16',
         marginVertical: 8,
     },
 
@@ -2733,18 +2688,18 @@ const styles = StyleSheet.create({
     },
 
     ticketSummaryLabel: {
-        color: '#8c95c8',
+        color: '#93a3b8',
         fontSize: 11,
     },
 
     ticketSummaryValue: {
-        color: '#03dac6',
+        color: '#34d399',
         fontSize: 12,
         fontWeight: 'bold',
     },
 
     ticketTotalContainerCompact: {
-        backgroundColor: '#0f0c1b',
+        backgroundColor: '#030805',
         borderRadius: 12,
         paddingVertical: 8,
         paddingHorizontal: 12,
@@ -2752,11 +2707,11 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#bb86fc',
+        borderColor: '#12c07a',
     },
 
     ticketTotalLabelCompact: {
-        color: '#bb86fc',
+        color: '#12c07a',
         fontSize: 11,
         fontWeight: 'bold',
         letterSpacing: 1,
@@ -2770,25 +2725,13 @@ const styles = StyleSheet.create({
 
     fixedButtonContainer: {
         borderTopWidth: 1,
-        borderTopColor: '#241a3a',
+        borderTopColor: '#0a1f16',
         paddingTop: 8,
     },
 
-    ticketCancelButton: {
-        backgroundColor: '#1b132d',
-        borderRadius: 12,
-        paddingVertical: 10,
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: '#3b2b5a',
-        width: '100%',
-    },
+    ticketCancelButton: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center', backgroundColor: 'rgba(18,192,122,0.08)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)' },
 
-    ticketCancelButtonText: {
-        color: '#8c95c8',
-        fontWeight: 'bold',
-        fontSize: 13,
-    },
+    ticketCancelButtonText: { color: '#12c07a', fontWeight: 'bold', fontSize: 15 },
 
     /*
      * ============================================================
@@ -2796,62 +2739,31 @@ const styles = StyleSheet.create({
      * ============================================================
      */
 
-    modalContent: {
-        backgroundColor: '#1b132d',
-        borderRadius: 22,
-        padding: 24,
-        width: '100%',
-        maxWidth: 340,
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: '#3b2b5a',
-    },
+    modalContent: { overflow: 'hidden', backgroundColor: '#030805', borderRadius: 26, padding: 34, width: '92%', maxWidth: 420, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)' },
 
     modalIconContainer: {
         width: 48,
         height: 48,
-        borderRadius: 24,
-        backgroundColor: '#2d204a',
+        borderRadius: 26,
+        overflow: 'hidden', backgroundColor: '#030805',
         justifyContent: 'center',
         alignItems: 'center',
         marginBottom: 12,
         borderWidth: 1,
-        borderColor: '#bb86fc',
+        borderColor: '#12c07a',
     },
 
     modalIconText: {
         fontSize: 20,
     },
 
-    modalTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#f8f9fa',
-        marginBottom: 8,
-        textAlign: 'center',
-    },
+    modalTitle: { fontSize: 23, fontWeight: 'bold', color: '#f8f9fa', marginBottom: 8, textAlign: 'center' },
 
-    modalMessage: {
-        fontSize: 14,
-        color: '#9fa8da',
-        textAlign: 'center',
-        marginBottom: 20,
-        lineHeight: 20,
-    },
+    modalMessage: { fontSize: 16, color: '#93a3b8', textAlign: 'center', marginBottom: 20, lineHeight: 23 },
 
-    modalButtonPrimary: {
-        backgroundColor: '#bb86fc',
-        borderRadius: 12,
-        paddingVertical: 10,
-        width: '100%',
-        alignItems: 'center',
-    },
+    modalButtonPrimary: { backgroundColor: '#12c07a', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
 
-    modalButtonPrimaryText: {
-        color: '#0f0c1b',
-        fontWeight: 'bold',
-        fontSize: 14,
-    },
+    modalButtonPrimaryText: { color: '#030805', fontWeight: 'bold', fontSize: 15 },
 
     /*
      * ============================================================
@@ -2859,26 +2771,27 @@ const styles = StyleSheet.create({
      * ============================================================
      */
 
+    ediciontopBar: { width: '92%', maxWidth: 420, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14 },
     edicionHeaderContainer: {
         flexDirection: 'row',
         gap: 6,
-        width: '100%',
+        width: '92%',
         marginTop: 6,
         zIndex: 10,
     },
 
     labelInputEdicion: {
-        color: '#8c95c8',
+        color: '#93a3b8',
         fontSize: 10,
         marginBottom: 2,
         fontWeight: '600',
     },
 
     dropdownSelector: {
-        backgroundColor: '#0f0c1b',
+        overflow: 'hidden', backgroundColor: '#030805',
         borderWidth: 1,
-        borderColor: '#bb86fc',
-        borderRadius: 8,
+        borderColor: '#12c07a',
+        borderRadius: 26,
         paddingHorizontal: 8,
         paddingVertical: 6,
         flexDirection: 'row',
@@ -2891,10 +2804,10 @@ const styles = StyleSheet.create({
         top: 45,
         left: 0,
         right: 0,
-        backgroundColor: '#161026',
+        overflow: 'hidden', backgroundColor: '#030805',
         borderWidth: 1,
-        borderColor: '#bb86fc',
-        borderRadius: 8,
+        borderColor: '#12c07a',
+        borderRadius: 26,
         zIndex: 99,
         elevation: 5,
     },
@@ -2903,16 +2816,16 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         paddingHorizontal: 10,
         borderBottomWidth: 1,
-        borderBottomColor: '#241a3a',
+        borderBottomColor: '#0a1f16',
     },
 
     fechaInputsRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#0f0c1b',
+        overflow: 'hidden', backgroundColor: '#030805',
         borderWidth: 1,
-        borderColor: '#bb86fc',
-        borderRadius: 8,
+        borderColor: '#12c07a',
+        borderRadius: 26,
         paddingHorizontal: 4,
         paddingVertical: 4,
         justifyContent: 'space-between',
@@ -2920,20 +2833,20 @@ const styles = StyleSheet.create({
 
     inputFechaMini: {
         backgroundColor: 'transparent',
-        color: '#bb86fc',
+        color: '#12c07a',
         fontSize: 12,
         fontWeight: 'bold',
         width: 26,
         textAlign: 'center',
-        padding: 0,
+        paddingVertical: 4, paddingHorizontal: 0,
     },
 
     inputCantidadEdicion: {
-        backgroundColor: '#0f0c1b',
+        overflow: 'hidden', backgroundColor: '#030805',
         borderWidth: 1,
-        borderColor: '#bb86fc',
-        borderRadius: 8,
-        color: '#bb86fc',
+        borderColor: '#12c07a',
+        borderRadius: 26,
+        color: '#12c07a',
         paddingHorizontal: 10,
         paddingVertical: 3,
         fontSize: 13,

@@ -1,8 +1,11 @@
+import AppHeader from '../components/AppHeader';
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -65,18 +68,6 @@ const CONCEPTOS_BASE: ConceptoConfig[] = [
     desc: 'Tarifa',
   },
   {
-    id: 'tarjeta',
-    label: '💳 Tarjeta',
-    tipo: 'suma',
-    desc: 'Tarifa',
-  },
-  {
-    id: 'movistar',
-    label: '📱 Movistar',
-    tipo: 'suma',
-    desc: 'Tarifa',
-  },
-  {
     id: 'hora',
     label: '⏱️ Hora',
     tipo: 'suma',
@@ -89,26 +80,20 @@ const CONCEPTOS_BASE: ConceptoConfig[] = [
     desc: 'Tarifa',
   },
   {
-    id: 'viaje',
-    label: '🚚 Viaje',
-    tipo: 'suma',
-    desc: 'Tarifa',
-  },
-  {
-    id: 'pedido',
-    label: '🛵 Pedido',
-    tipo: 'suma',
-    desc: 'Tarifa',
-  },
-  {
-    id: 'retiro',
-    label: '💰 Retiro',
-    tipo: 'suma',
-    desc: 'Tarifa',
-  },
-  {
     id: 'combustible',
     label: '⛽ Combustible',
+    tipo: 'resta',
+    desc: 'Gasto',
+  },
+  {
+    id: 'peaje',
+    label: 'Peaje',
+    tipo: 'resta',
+    desc: 'Gasto',
+  },
+  {
+    id: 'gastos_extra',
+    label: 'Gastos extra',
     tipo: 'resta',
     desc: 'Gasto',
   },
@@ -203,7 +188,7 @@ const normalizarConceptos = (
     });
   }
 
-  return Array.from(conceptosPorId.values());
+  return Array.from(conceptosPorId.values()).filter((c) => ['paquete','hora','kilometro','combustible','peaje','gastos_extra','descuento_porcentaje'].includes(c.id));
 };
 
 const crearCantidadesIniciales = (
@@ -397,10 +382,12 @@ export default function NuevaJornadaScreen() {
      */
     if (debeVolver) {
       setTimeout(() => {
-        router.back();
+        router.replace('/');
       }, 0);
     }
   }, [volverDespuesDelAviso, router]);
+
+  useEffect(() => { if (modalAvisoVisible && volverDespuesDelAviso) { const t = setTimeout(cerrarAlerta, 2000); return () => clearTimeout(t); } }, [modalAvisoVisible, volverDespuesDelAviso, cerrarAlerta]);
 
   /*
    * ============================================================
@@ -507,13 +494,13 @@ export default function NuevaJornadaScreen() {
       if (cantidad <= 0) return;
 
       const esCombustible =
-        concepto.id === 'combustible';
+        (concepto.id === 'combustible' || concepto.id === 'peaje' || concepto.id === 'gastos_extra');
 
       const subtotal = esCombustible
         ? cantidad
         : tarifa * cantidad;
 
-      if (esCombustible) {
+      if (concepto.id === 'combustible') {
         montoCombustible = subtotal;
       }
 
@@ -551,13 +538,7 @@ export default function NuevaJornadaScreen() {
       subtotalSuma - totalRestas
     );
 
-    const baseDescuento = Math.max(
-      0,
-      incluirCombustible
-        ? subtotalConRestas
-        : subtotalSuma -
-        (totalRestas - montoCombustible)
-    );
+    const baseDescuento = incluirCombustible ? subtotalConRestas : subtotalSuma;
 
     const descuentoMonto =
       (baseDescuento * porcentajeDescuento) / 100;
@@ -651,7 +632,7 @@ export default function NuevaJornadaScreen() {
         ),
 
         itemsDesglose:
-          datosCalculados.itemsDesglose.map(
+          datosCalculados.itemsDesglose.filter(i => i.id !== 'combustible').map(
             (item) => ({
               ...item,
             })
@@ -746,7 +727,7 @@ export default function NuevaJornadaScreen() {
       <View style={styles.loadingContainer}>
         <ActivityIndicator
           size="large"
-          color="#bb86fc"
+          color="#12c07a"
         />
 
         <Text style={styles.loadingText}>
@@ -767,6 +748,8 @@ export default function NuevaJornadaScreen() {
       style={styles.container}
       edges={['top', 'left', 'right']}
     >
+      <Image source={require('../../assets/humo.png')} style={{ position: 'absolute', width: '100%', height: '100%', opacity: 1 }} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
+      <AppHeader />
       <View style={styles.headerContainer}>
         <View style={styles.headerTopRow}>
           <TouchableOpacity
@@ -774,9 +757,7 @@ export default function NuevaJornadaScreen() {
             style={styles.backButton}
             activeOpacity={0.7}
           >
-            <Text style={styles.backButtonText}>
-              ←
-            </Text>
+            <Ionicons name='chevron-back' size={22} color='#f8f9fa' />
           </TouchableOpacity>
 
           <View style={styles.headerTitleContainer}>
@@ -862,8 +843,7 @@ export default function NuevaJornadaScreen() {
                   'porcentaje';
 
                 const esCombustible =
-                  concepto.id ===
-                  'combustible';
+                  (concepto.id === 'combustible' || concepto.id === 'peaje' || concepto.id === 'gastos_extra');
 
                 return (
                   <View
@@ -1030,7 +1010,8 @@ export default function NuevaJornadaScreen() {
               Confirmar Jornada
             </Text>
           </TouchableOpacity>
-        </ScrollView>
+        
+            </ScrollView>
       </KeyboardAvoidingView>
 
       {/* ======================================================
@@ -1046,7 +1027,9 @@ export default function NuevaJornadaScreen() {
         }
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.ticketCard}>
+<Image source={require('../../assets/humo.png')} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
+<View style={{ position: 'absolute', width: '100%', height: '100%', backgroundColor: 'rgba(0,0,0,0.25)' }} pointerEvents='none' />
+          <View style={styles.ticketCard}><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
             <Text
               style={styles.ticketBadge}
             >
@@ -1074,15 +1057,15 @@ export default function NuevaJornadaScreen() {
                 {zonaActual?.nombre ??
                   'Sin zona'}
               </Text>
+            <Text style={styles.ticketInfoText}>{new Date().toLocaleDateString('es-AR')}</Text>
             </View>
 
-            <ScrollView
-              style={styles.ticketScrollBody}
+            <View style={styles.ticketBox}><ScrollView style={styles.ticketScrollBody}
               showsVerticalScrollIndicator={
                 false
               }
             >
-              {datosCalculados.itemsDesglose.map(
+              {datosCalculados.itemsDesglose.filter(i => i.id !== 'combustible').map(
                 (item, index) => (
                   <View
                     key={`ticket-${item.id}-${item.tipo}-${index}`}
@@ -1129,13 +1112,13 @@ export default function NuevaJornadaScreen() {
                         },
                         item.tipo ===
                         'porcentaje' && {
-                          color: '#03dac6',
+                          color: '#cf6679',
                         },
                       ]}
                     >
                       {item.tipo ===
                         'porcentaje'
-                        ? `${item.cantidad}%`
+                        ? `-${formatMoney(datosCalculados.descuentoMonto)}`
                         : `${item.tipo ===
                           'resta'
                           ? '-'
@@ -1147,33 +1130,36 @@ export default function NuevaJornadaScreen() {
                   </View>
                 )
               )}
-            </ScrollView>
+            
+            {!datosCalculados.itemsDesglose.some(i => i.id === 'combustible') && (<View style={styles.ticketItemRow}><View style={{ flex: 1 }}><Text style={styles.ticketItemLabel}>Combustible</Text><Text style={styles.ticketItemSubtext}>Sin cargar</Text></View><Text style={[styles.ticketItemVal, { color: '#cf6679' }]}>-{formatMoney(0)}</Text></View>)}</ScrollView>
 
-            <View
-              style={styles.ticketTotalContainer}
-            >
-              <Text
-                style={
-                  styles.ticketTotalLabel
-                }
-              >
-                TOTAL
-              </Text>
-
-              <Text
-                style={
-                  styles.ticketTotalValue
-                }
-              >
-                {formatMoney(
-                  datosCalculados.totalFinal
-                )}
-              </Text>
+            <View style={[styles.ticketTotalContainer, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: '#12c07a', fontSize: 14, fontWeight: '700' }}>Subtotal</Text>
+                <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>{formatMoney(datosCalculados.subtotalSuma)}</Text>
+              </View>
+              {datosCalculados.totalRestas > 0 && (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ color: '#12c07a', fontSize: 14, fontWeight: '700' }}>Restas</Text>
+                  <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>-{formatMoney(datosCalculados.totalRestas)}</Text>
+                </View>
+              )}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: '#12c07a', fontSize: 14, fontWeight: '700' }}>Descuento {datosCalculados.porcentajeDescuento}%</Text>
+                <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>-{formatMoney(datosCalculados.descuentoMonto)}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: '#12c07a', fontSize: 14, fontWeight: '700' }}>Combustible</Text>
+                <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '700' }}>-{formatMoney(datosCalculados.itemsDesglose.find(i => i.id === 'combustible')?.subtotal ?? 0)}</Text>
+              </View>
+              <View style={{ height: 1, backgroundColor: 'rgba(18,192,122,0.4)', marginVertical: 2 }} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.ticketTotalLabel}>TOTAL</Text>
+                <Text style={styles.ticketTotalValue}>{formatMoney(datosCalculados.totalFinal)}</Text>
+              </View>
             </View>
 
-            <View
-              style={styles.ticketActionsRow}
-            >
+            </View><View style={styles.ticketActionsRow}>
               <TouchableOpacity
                 style={
                   styles.ticketCancelButton
@@ -1190,7 +1176,7 @@ export default function NuevaJornadaScreen() {
                     styles.ticketCancelButtonText
                   }
                 >
-                  Modificar
+                  Volver
                 </Text>
               </TouchableOpacity>
 
@@ -1227,18 +1213,9 @@ export default function NuevaJornadaScreen() {
         onRequestClose={cerrarAlerta}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View
-              style={
-                styles.modalIconContainer
-              }
-            >
-              <Text
-                style={styles.modalIconText}
-              >
-                ✨
-              </Text>
-            </View>
+<Image source={require('../../assets/humo.png')} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
+<View style={{ position: 'absolute', width: '100%', height: '100%', backgroundColor: 'rgba(0,0,0,0.25)' }} pointerEvents='none' />
+          <View style={styles.modalContent}><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/logo.png')} style={{ width: 120, height: 68, marginBottom: 8 }} resizeMode='contain' />
 
             <Text style={styles.modalTitle}>
               {tituloAviso}
@@ -1250,10 +1227,10 @@ export default function NuevaJornadaScreen() {
               {mensajeAviso}
             </Text>
 
+            {!volverDespuesDelAviso && (
             <TouchableOpacity
-              style={
-                styles.modalButtonPrimary
-              }
+              style={styles.modalButtonPrimary}
+
               onPress={cerrarAlerta}
               activeOpacity={0.85}
             >
@@ -1264,7 +1241,7 @@ export default function NuevaJornadaScreen() {
               >
                 Aceptar
               </Text>
-            </TouchableOpacity>
+            </TouchableOpacity> )}
           </View>
         </View>
       </Modal>
@@ -1275,48 +1252,29 @@ export default function NuevaJornadaScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0f0c1b',
+    backgroundColor: '#030805',
   },
 
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#0f0c1b',
+    backgroundColor: '#030805',
     justifyContent: 'center',
     alignItems: 'center',
   },
 
   loadingText: {
-    color: '#8c95c8',
+    color: '#93a3b8',
     marginTop: 12,
   },
 
-  headerContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 14,
-    backgroundColor: '#0f0c1b',
-    borderBottomWidth: 1,
-    borderBottomColor: '#1d1530',
-  },
+  headerContainer: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: 14 },
 
-  headerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
+  headerTopRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
 
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#1b132d',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#2d204a',
-  },
+  backButton: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.25)', justifyContent: 'center', alignItems: 'center' },
 
   backButtonText: {
-    color: '#bb86fc',
+    color: '#12c07a',
     fontSize: 20,
     fontWeight: 'bold',
   },
@@ -1326,17 +1284,9 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
 
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#f8f9fa',
-  },
+  screenTitle: { fontSize: 27, fontWeight: '800', color: '#f8f9fa' },
 
-  headerSubtitle: {
-    fontSize: 12,
-    color: '#9fa8da',
-    marginTop: 2,
-  },
+  headerSubtitle: { color: '#8fa89c', fontSize: 14, marginTop: 3 },
 
   keyboardView: {
     flex: 1,
@@ -1346,7 +1296,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  scrollContent: {
+  scrollContent: { width: '100%', maxWidth: 560, alignSelf: 'center',
     padding: 20,
     paddingBottom: 40,
   },
@@ -1359,39 +1309,39 @@ const styles = StyleSheet.create({
 
   zonaButton: {
     flex: 1,
-    backgroundColor: '#161026',
+    backgroundColor: '#030805',
     borderRadius: 10,
     paddingVertical: 11,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#2d204a',
+    borderColor: 'rgba(18,192,122,0.3)',
   },
 
   zonaButtonActive: {
-    backgroundColor: '#bb86fc',
-    borderColor: '#bb86fc',
+    backgroundColor: '#12c07a',
+    borderColor: '#12c07a',
   },
 
   zonaButtonText: {
-    color: '#9fa8da',
+    color: '#93a3b8',
     fontSize: 13,
     fontWeight: '600',
   },
 
   zonaButtonTextActive: {
-    color: '#0f0c1b',
+    color: '#030805',
     fontWeight: 'bold',
   },
 
   conceptCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#161026',
+    backgroundColor: 'rgba(10,31,22,0.55)',
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#251b3d',
+    borderColor: '#0a1f16',
   },
 
   conceptInfo: {
@@ -1406,7 +1356,7 @@ const styles = StyleSheet.create({
   },
 
   conceptTarifa: {
-    color: '#8c95c8',
+    color: '#93a3b8',
     fontSize: 12,
     marginTop: 3,
   },
@@ -1414,9 +1364,9 @@ const styles = StyleSheet.create({
   cantidadInput: {
     width: 70,
     height: 42,
-    backgroundColor: '#0f0c1b',
+    backgroundColor: '#030805',
     borderWidth: 1,
-    borderColor: '#3b2b5a',
+    borderColor: 'rgba(18,192,122,0.3)',
     borderRadius: 10,
     color: '#ffffff',
     textAlign: 'center',
@@ -1427,25 +1377,25 @@ const styles = StyleSheet.create({
     minWidth: 70,
     height: 42,
     borderRadius: 10,
-    backgroundColor: '#0f0c1b',
+    backgroundColor: '#030805',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#3b2b5a',
+    borderColor: 'rgba(18,192,122,0.3)',
   },
 
   valorFijoText: {
-    color: '#bb86fc',
+    color: '#12c07a',
     fontWeight: 'bold',
   },
 
   resumenCard: {
-    backgroundColor: '#161026',
+    backgroundColor: 'rgba(13,46,32,0.75)',
     borderRadius: 16,
     padding: 18,
     marginTop: 10,
     borderWidth: 1,
-    borderColor: '#3b2b5a',
+    borderColor: 'rgba(18,192,122,0.3)',
   },
 
   resumenTitle: {
@@ -1462,7 +1412,7 @@ const styles = StyleSheet.create({
   },
 
   resumenLabel: {
-    color: '#9fa8da',
+    color: '#93a3b8',
     fontSize: 13,
   },
 
@@ -1477,12 +1427,12 @@ const styles = StyleSheet.create({
   },
 
   descuentoText: {
-    color: '#03dac6',
+    color: '#cf6679',
   },
 
   totalDivider: {
     height: 1,
-    backgroundColor: '#2d204a',
+    backgroundColor: '#14532d',
     marginVertical: 12,
   },
 
@@ -1493,7 +1443,7 @@ const styles = StyleSheet.create({
   },
 
   totalLabel: {
-    color: '#bb86fc',
+    color: '#12c07a',
     fontWeight: 'bold',
     fontSize: 13,
   },
@@ -1505,7 +1455,7 @@ const styles = StyleSheet.create({
   },
 
   confirmButton: {
-    backgroundColor: '#bb86fc',
+    backgroundColor: '#12c07a',
     borderRadius: 13,
     paddingVertical: 15,
     alignItems: 'center',
@@ -1513,33 +1463,24 @@ const styles = StyleSheet.create({
   },
 
   confirmButtonText: {
-    color: '#0f0c1b',
+    color: '#030805',
     fontSize: 16,
     fontWeight: 'bold',
   },
 
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.85)',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 15,
   },
 
-  ticketCard: {
-    backgroundColor: '#161026',
-    borderRadius: 22,
-    padding: 18,
-    width: '100%',
-    maxWidth: 390,
-    maxHeight: '92%',
-    borderWidth: 1,
-    borderColor: '#3b2b5a',
-  },
+  ticketCard: { backgroundColor: 'rgba(3,8,5,0.92)', borderRadius: 28, padding: 32, width: '100%', maxWidth: 640, maxHeight: '92%', borderWidth: 1, borderColor: 'rgba(18,192,122,0.25)', overflow: 'hidden' },
 
   ticketBadge: {
-    color: '#bb86fc',
-    fontSize: 10,
+    color: '#12c07a',
+    fontSize: 12,
     fontWeight: '800',
     letterSpacing: 2,
     textAlign: 'center',
@@ -1547,7 +1488,7 @@ const styles = StyleSheet.create({
   },
 
   ticketTitle: {
-    fontSize: 19,
+    fontSize: 26,
     fontWeight: 'bold',
     color: '#ffffff',
     marginBottom: 10,
@@ -1555,7 +1496,7 @@ const styles = StyleSheet.create({
   },
 
   ticketInfoBox: {
-    backgroundColor: '#0f0c1b',
+    backgroundColor: 'rgba(18,192,122,0.08)',
     borderRadius: 10,
     paddingVertical: 8,
     width: '100%',
@@ -1564,16 +1505,16 @@ const styles = StyleSheet.create({
   },
 
   ticketInfoText: {
-    fontSize: 12,
-    color: '#b0b8df',
+    fontSize: 15,
+    color: '#93a3b8',
   },
 
-  ticketScrollBody: {
+  ticketBox: { backgroundColor: 'rgba(18,192,122,0.07)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 6, marginTop: 14 }, ticketScrollBody: {
     maxHeight: 220,
     marginBottom: 12,
   },
 
-  ticketItemRow: {
+  ticketItemRow: { borderBottomWidth: 1, borderBottomColor: 'rgba(18,192,122,0.15)',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1582,43 +1523,43 @@ const styles = StyleSheet.create({
 
   ticketItemLabel: {
     color: '#ffffff',
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: '600',
   },
 
   ticketItemSubtext: {
-    color: '#8c95c8',
-    fontSize: 11,
+    color: '#93a3b8',
+    fontSize: 13,
     marginTop: 2,
   },
 
   ticketItemVal: {
-    color: '#bb86fc',
-    fontSize: 13,
+    color: '#12c07a',
+    fontSize: 16,
     fontWeight: 'bold',
   },
 
   ticketTotalContainer: {
-    backgroundColor: '#0f0c1b',
+    backgroundColor: 'rgba(18,192,122,0.12)',
     borderRadius: 12,
-    paddingVertical: 11,
+    paddingVertical: 16,
     paddingHorizontal: 14,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#bb86fc',
+    borderColor: '#12c07a',
   },
 
   ticketTotalLabel: {
-    color: '#bb86fc',
-    fontSize: 12,
+    color: '#12c07a',
+    fontSize: 15,
     fontWeight: 'bold',
   },
 
   ticketTotalValue: {
     color: '#ffffff',
-    fontSize: 17,
+    fontSize: 22,
     fontWeight: '900',
   },
 
@@ -1632,86 +1573,66 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
     borderRadius: 12,
-    paddingVertical: 12,
+    paddingVertical: 16,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#3b2b5a',
+    borderColor: 'rgba(18,192,122,0.3)',
   },
 
   ticketCancelButtonText: {
-    color: '#9fa8da',
-    fontSize: 14,
+    color: '#93a3b8',
+    fontSize: 16,
     fontWeight: '600',
   },
 
   ticketConfirmButton: {
     flex: 1,
-    backgroundColor: '#bb86fc',
+    backgroundColor: '#12c07a',
     borderRadius: 12,
-    paddingVertical: 12,
+    paddingVertical: 16,
     alignItems: 'center',
   },
 
   ticketConfirmButtonText: {
-    color: '#0f0c1b',
-    fontSize: 14,
+    color: '#030805',
+    fontSize: 16,
     fontWeight: 'bold',
   },
 
-  modalContent: {
-    backgroundColor: '#161026',
-    borderRadius: 20,
-    padding: 20,
-    width: '85%',
-    maxWidth: 320,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#3b2b5a',
-  },
+  modalContent: { overflow: 'hidden', backgroundColor: '#030805', borderRadius: 26, padding: 34, width: '92%', maxWidth: 420, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)' },
 
   modalIconContainer: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#1b132d',
+    backgroundColor: '#0a1f16',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#bb86fc',
+    borderColor: '#12c07a',
   },
 
   modalIconText: {
     fontSize: 20,
   },
 
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#f8f9fa',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
+  modalTitle: { fontSize: 23, fontWeight: 'bold', color: '#f8f9fa', marginBottom: 8, textAlign: 'center' },
 
-  modalMessage: {
-    fontSize: 13,
-    color: '#9fa8da',
-    textAlign: 'center',
-    marginBottom: 16,
-    lineHeight: 18,
-  },
+  modalMessage: { fontSize: 16, color: '#93a3b8', textAlign: 'center', marginBottom: 20, lineHeight: 23 },
 
   modalButtonPrimary: {
-    backgroundColor: '#bb86fc',
+    backgroundColor: '#12c07a',
     borderRadius: 12,
-    paddingVertical: 12,
+    paddingVertical: 16,
     width: '100%',
     alignItems: 'center',
   },
 
   modalButtonPrimaryText: {
-    color: '#0f0c1b',
+    color: '#030805',
     fontSize: 15,
     fontWeight: 'bold',
   },
 });
+

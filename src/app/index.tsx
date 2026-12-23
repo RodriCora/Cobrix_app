@@ -1,7 +1,9 @@
+import AppHeader from '../components/AppHeader';
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
@@ -11,6 +13,9 @@ export default function HomeScreen() {
   const [jornadasFiltradas, setJornadasFiltradas] = useState<any[]>([]);
   const [totalRecaudado, setTotalRecaudado] = useState(0);
   const [totalDescuentos, setTotalDescuentos] = useState(0);
+  const [totalCombustible, setTotalCombustible] = useState(0);
+  const [totalPeaje, setTotalPeaje] = useState(0);
+  const [totalGastosExtra, setTotalGastosExtra] = useState(0);
   const [cargando, setCargando] = useState(true);
 
   // Estados para controlar el modal de aviso
@@ -20,8 +25,41 @@ export default function HomeScreen() {
 
   // Inicializado en 'mes' para que aparezca seleccionado por defecto
   const [filtroTipo, setFiltroTipo] = useState<'hoy' | 'mes'>('mes');
+  const [mesOffset, setMesOffset] = useState(0);
 
-  const calcularTotales = (listaRutas: any[], perfilActivo: any, tipoFiltro: 'hoy' | 'mes') => {
+  const rangoPeriodo = (perfilActivo: any, offset: number) => {
+    const inicio = parseInt(perfilActivo?.ciclo?.inicio) || 1;
+    const fin = parseInt(perfilActivo?.ciclo?.fin) || 31;
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    let desde: Date, hasta: Date;
+    const dur = fin >= inicio ? fin - inicio + 1 : 0;
+    if (dur === 0 || dur >= 28) {
+      let cand = new Date(hoy.getFullYear(), hoy.getMonth(), Math.min(inicio, 28));
+      if (hoy < cand) cand = new Date(hoy.getFullYear(), hoy.getMonth() - 1, Math.min(inicio, 28));
+      desde = new Date(cand.getFullYear(), cand.getMonth() + offset, Math.min(inicio, 28));
+      const mesFin = desde.getMonth() + (fin < inicio ? 1 : 0);
+      const ultimoDia = new Date(desde.getFullYear(), mesFin + 1, 0).getDate();
+      hasta = new Date(desde.getFullYear(), mesFin, Math.min(fin, ultimoDia));
+    } else if (dur === 7) {
+      const lunes = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - ((hoy.getDay() + 6) % 7) + offset * 7);
+      desde = lunes;
+      hasta = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6);
+    } else if (dur >= 13 && dur <= 16) {
+      const mitad = (hoy.getFullYear() * 12 + hoy.getMonth()) * 2 + (hoy.getDate() > 15 ? 1 : 0) + offset;
+      const mesIdx = Math.floor(mitad / 2);
+      const esSegunda = mitad % 2 === 1;
+      desde = new Date(Math.floor(mesIdx / 12), mesIdx % 12, esSegunda ? 16 : 1);
+      hasta = esSegunda ? new Date(desde.getFullYear(), desde.getMonth() + 1, 0) : new Date(desde.getFullYear(), desde.getMonth(), 15);
+    } else {
+      const ancla = new Date(hoy.getFullYear(), 0, inicio);
+      const idx = Math.floor(Math.floor((hoy.getTime() - ancla.getTime()) / 86400000) / dur) + offset;
+      desde = new Date(ancla.getFullYear(), ancla.getMonth(), ancla.getDate() + idx * dur);
+      hasta = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate() + dur - 1);
+    }
+    const fmt = (d: Date) => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '');
+    return { desde, hasta, label: fmt(desde) + ' - ' + fmt(hasta) + ' ' + hasta.getFullYear() };
+  };
+  const calcularTotales = (listaRutas: any[], perfilActivo: any, tipoFiltro: 'hoy' | 'mes', offset: number = mesOffset) => {
     if (!perfilActivo) return;
 
     const rutasDelPerfil = listaRutas.filter((ruta: any) => {
@@ -36,9 +74,9 @@ export default function HomeScreen() {
         return fechaRuta === hoy;
       }
       if (tipoFiltro === 'mes') {
-        const dRuta = new Date(ruta.fecha);
-        const dHoy = new Date();
-        return dRuta.getMonth() === dHoy.getMonth() && dRuta.getFullYear() === dHoy.getFullYear();
+        const dRuta = new Date(ruta.fecha); dRuta.setHours(0, 0, 0, 0);
+        const { desde, hasta } = rangoPeriodo(perfilActivo, offset);
+        return dRuta >= desde && dRuta <= hasta;
       }
       return true;
     });
@@ -49,10 +87,13 @@ export default function HomeScreen() {
       )
     );
     const sumaTotal = rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.totalFinal ?? ruta.total) || 0), 0);
-    const sumaDescuentos = rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.descuento || ruta.montoDescuento) || 0), 0);
+    const sumaDescuentos = rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.descuentoMonto || ruta.descuento || ruta.montoDescuento) || 0), 0);
 
     setTotalRecaudado(sumaTotal);
     setTotalDescuentos(sumaDescuentos);
+    setTotalCombustible(rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.cantidades?.combustible ?? ruta.combustibleMonto ?? ruta.combustible) || 0), 0));
+    setTotalPeaje(rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.cantidades?.peaje) || 0), 0));
+    setTotalGastosExtra(rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.cantidades?.gastos_extra) || 0), 0));
   };
 
   useFocusEffect(
@@ -70,7 +111,7 @@ export default function HomeScreen() {
           } else {
             setPerfil(null);
             setTotalRecaudado(0);
-            setTotalDescuentos(0);
+            setTotalDescuentos(0); setTotalCombustible(0); setTotalPeaje(0); setTotalGastosExtra(0);
             setCargando(false);
             return;
           }
@@ -79,7 +120,7 @@ export default function HomeScreen() {
           const listaRutas = dataRutas ? JSON.parse(dataRutas) : [];
           setRutasCache(listaRutas);
 
-          calcularTotales(listaRutas, perfilActivo, filtroTipo);
+          calcularTotales(listaRutas, perfilActivo, filtroTipo, mesOffset);
 
         } catch (error) {
           console.log('Error al cargar datos del home', error);
@@ -89,14 +130,22 @@ export default function HomeScreen() {
       };
 
       cargarDatosIniciales();
-    }, [filtroTipo])
+    }, [filtroTipo, mesOffset])
   );
 
   const cambiarFiltro = (nuevoFiltro: 'hoy' | 'mes') => {
     setFiltroTipo(nuevoFiltro);
-    calcularTotales(rutasCache, perfil, nuevoFiltro);
+    calcularTotales(rutasCache, perfil, nuevoFiltro, mesOffset);
   };
 
+  const cambiarMes = (delta: number) => {
+    const nuevo = Math.min(0, mesOffset + delta);
+    setMesOffset(nuevo);
+    setFiltroTipo('mes');
+    calcularTotales(rutasCache, perfil, 'mes', nuevo);
+  };
+  const nombreMes = mesOffset === 0 ? 'Período actual' : mesOffset === -1 ? 'Período anterior' : 'Hace ' + (-mesOffset) + ' períodos';
+  const rangoLabel = rangoPeriodo(perfil, mesOffset).label;
   if (cargando) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -107,15 +156,12 @@ export default function HomeScreen() {
 
   if (!perfil) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.emptyContainer}>
+      <View style={{ flex: 1, backgroundColor: '#04120c' }}><Image source={require('../../assets/humo.png')} style={styles.smokeImage} resizeMode="cover" /><View style={styles.emptyContainer}>
           <View style={styles.emptyIconContainer}>
-            <Text style={styles.emptyIconText}>CX</Text>
+            <Image source={require('../../assets/logo.png')} style={styles.emptyLogo} resizeMode="contain" />
           </View>
-          <Text style={styles.emptyTitle}>¡Bienvenido a Cobrix!</Text>
-          <Text style={styles.emptySubtitle}>
-            Para comenzar a registrar tus rutas, ganancias y métricas, primero necesitás configurar tu perfil de trabajo.
-          </Text>
+          <Text style={styles.emptyTitle}>{'\u00A1Bienvenido a Cobrix!'}</Text>
+          <Text style={styles.emptySubtitle}>{'Para comenzar a registrar tus rutas, ganancias y m\u00E9tricas, primero necesit\u00E1s configurar tu perfil de trabajo.'}</Text>
           <TouchableOpacity
             style={styles.primaryButton}
             onPress={() => router.push('/nuevo-perfil')}
@@ -123,23 +169,20 @@ export default function HomeScreen() {
           >
             <Text style={styles.primaryButtonText}>+ Crear mi primer perfil</Text>
           </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+        </View></View>
     );
   }
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <Image source={require('../../assets/humo.png')} style={styles.smokeImage} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
+      <AppHeader />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* HEADER */}
         <View style={styles.header}>
-          <Text style={styles.brandTitle}>Hola, {perfil.nombre}</Text>
-          <TouchableOpacity style={styles.logoCF} onPress={() => router.push('/configuracion')} activeOpacity={0.8}>
-            <Text style={styles.logoText}>CX</Text>
-          </TouchableOpacity>
+          <View><Text style={styles.brandTitle}>Hola, {perfil.nombre}</Text><Text style={styles.subtitle}>Así va tu cobranza</Text></View>
         </View>
 
-        {/* SELECTOR DE PERÍODO */}
+        {/* SELECTOR DE PERÃODO */}
         <View style={styles.selectorContainer}>
           <TouchableOpacity
             style={[styles.selectorBtn, filtroTipo === 'hoy' && styles.selectorBtnActive]}
@@ -152,33 +195,49 @@ export default function HomeScreen() {
             style={[styles.selectorBtn, filtroTipo === 'mes' && styles.selectorBtnActive]}
             onPress={() => cambiarFiltro('mes')}
           >
-            <Text style={[styles.selectorText, filtroTipo === 'mes' && styles.selectorTextActive]}>Mes</Text>
+            <Text style={[styles.selectorText, filtroTipo === 'mes' && styles.selectorTextActive]}>Período</Text>
           </TouchableOpacity>
         </View>
-
-        {/* TOTAL RECAUDADO */}
-        <View style={styles.cardTotal}>
-          <Text style={styles.labelTotal}>Total recaudado ({filtroTipo})</Text>
-          <View style={styles.montoRow}>
-            <Text style={styles.montoTotal}>
-              $ {totalRecaudado.toLocaleString('es-AR')}
-            </Text>
-            {totalDescuentos > 0 && (
-              <Text style={styles.montoDescuento}>
-                {' '}(-${totalDescuentos.toLocaleString('es-AR')})
-              </Text>
-            )}
+        {filtroTipo === 'mes' && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginBottom: 14 }}>
+            <TouchableOpacity onPress={() => cambiarMes(-1)} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name='chevron-back' size={20} color='#12c07a' />
+            </TouchableOpacity>
+            <Text style={{ color: '#f8f9fa', fontSize: 15, fontWeight: '700', textTransform: 'capitalize', minWidth: 150, textAlign: 'center' }}>{nombreMes}</Text>
+            <TouchableOpacity onPress={() => cambiarMes(1)} disabled={mesOffset === 0} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center', opacity: mesOffset === 0 ? 0.3 : 1 }}>
+              <Ionicons name='chevron-forward' size={20} color='#12c07a' />
+            </TouchableOpacity>
           </View>
+        )}
+
+        <View style={styles.cardTotal}>
+          <View style={styles.cardTotalTop}>
+            <View style={styles.cardIcon}><Ionicons name='wallet-outline' size={20} color='#12c07a' /></View>
+            <Text style={styles.labelTotal}>Total recaudado ({filtroTipo === 'hoy' ? 'hoy' : rangoLabel})</Text>
+            <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+              <Ionicons name='briefcase-outline' size={15} color='#12c07a' />
+              <Text style={{ color: '#93a3b8', fontSize: 12 }}>Jornadas</Text>
+              <Text style={{ color: '#f8f9fa', fontSize: 15, fontWeight: '800' }}>{jornadasFiltradas.length}</Text>
+            </View>
+          </View>
+          <Text style={styles.montoTotal}>$ {totalRecaudado.toLocaleString('es-AR')}</Text>
+        </View>
+
+        <View style={[styles.statCard, styles.statCardOrange, { marginBottom: 20 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={[styles.cardIcon, { backgroundColor: 'rgba(255,183,77,0.14)' }]}><Ionicons name='pricetag-outline' size={20} color='#ffb74d' /></View>
+            <Text style={[styles.statLabel, { fontSize: 15, fontWeight: '700', color: '#f8f9fa' }]}>Restas</Text>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={{ color: '#9db8aa', fontSize: 13 }}>Descuentos</Text><Text style={{ color: '#ffb74d', fontSize: 16, fontWeight: '700' }}>$ {totalDescuentos.toLocaleString('es-AR')}</Text></View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={{ color: '#9db8aa', fontSize: 13 }}>Combustible</Text><Text style={{ color: '#ff6b6b', fontSize: 16, fontWeight: '700' }}>$ {totalCombustible.toLocaleString('es-AR')}</Text></View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={{ color: '#9db8aa', fontSize: 13 }}>Peaje</Text><Text style={{ color: '#ff8c00', fontSize: 16, fontWeight: '700' }}>$ {totalPeaje.toLocaleString('es-AR')}</Text></View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={{ color: '#9db8aa', fontSize: 13 }}>Gastos extra</Text><Text style={{ color: '#ff50a0', fontSize: 16, fontWeight: '700' }}>$ {totalGastosExtra.toLocaleString('es-AR')}</Text></View>
         </View>
 
         {/* ACCIONES */}
         <View style={styles.buttonColumn}>
           <TouchableOpacity style={styles.btnAction} onPress={() => router.push('/nueva-ruta')} activeOpacity={0.85}>
-            <Text style={styles.btnText}>+ Nueva Jornada</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.btnHistorial} onPress={() => router.push('/historial')} activeOpacity={0.85}>
-            <Text style={styles.btnHistorialText}>📋 Ver Historial</Text>
+            <Ionicons name='add-circle' size={22} color='#030805' /><Text style={styles.btnText}>Nueva Jornada</Text>
           </TouchableOpacity>
         </View>
 
@@ -215,7 +274,7 @@ export default function HomeScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalIconContainer}>
-              <Text style={styles.modalIconText}>✨</Text>
+              <Text style={styles.modalIconText}>âœ¨</Text>
             </View>
             <Text style={styles.modalTitle}>{tituloAviso}</Text>
             <Text style={styles.modalMessage}>{mensajeAviso}</Text>
@@ -235,41 +294,56 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#151020' },
-  scrollContent: { padding: 20, paddingBottom: 40 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 14, alignItems: 'center', marginBottom: 20 },
-  brandTitle: { fontSize: 24, fontWeight: 'bold', color: '#f8f9fa' },
-  logoCF: { width: 45, height: 45, borderRadius: 22.5, backgroundColor: '#3b2b59', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#bb86fc' },
-  logoText: { color: '#bb86fc', fontWeight: 'bold' },
-  selectorContainer: { flexDirection: 'row', backgroundColor: '#241b35', borderRadius: 10, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: '#3b2b59' },
-  selectorBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8 },
-  selectorBtnActive: { backgroundColor: '#bb86fc' },
-  selectorText: { color: '#9fa8da', fontSize: 13, fontWeight: '600' },
-  selectorTextActive: { color: '#151020', fontWeight: 'bold' },
-  cardTotal: { backgroundColor: '#241b35', padding: 20, borderRadius: 15, marginBottom: 20, alignItems: 'center', borderWidth: 1, borderColor: '#3b2b59' },
-  labelTotal: { color: '#9fa8da', fontSize: 14, marginBottom: 5 },
+  safeArea: { flex: 1, backgroundColor: '#030805' },
+  scrollContent: { padding: 20, paddingBottom: 120, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  brandTitle: { fontSize: 27, fontWeight: '800', color: '#f8f9fa' },
+  subtitle: { color: '#8fa89c', fontSize: 14, marginTop: 3 },
+  logoCF: { width: 45, height: 45, borderRadius: 22.5, backgroundColor: '#14532d', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#12c07a' },
+  logoText: { color: '#12c07a', fontWeight: 'bold' },
+  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, marginBottom: 18 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logoMini: { width: 42, height: 42, borderRadius: 21 },
+  brandName: { fontSize: 22, fontWeight: '800', color: '#f8f9fa' },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.25)', justifyContent: 'center', alignItems: 'center' },
+  selectorContainer: { flexDirection: 'row', backgroundColor: 'rgba(10,31,22,0.72)', borderRadius: 999, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: '#14532d' },
+  selectorBtn: { flex: 1, paddingVertical: 11, alignItems: 'center', borderRadius: 999 },
+  selectorBtnActive: { backgroundColor: '#12c07a' },
+  selectorText: { color: '#93a3b8', fontSize: 13, fontWeight: '600' },
+  selectorTextActive: { color: '#030805', fontWeight: 'bold' },
+  cardTotal: { backgroundColor: 'rgba(13,46,32,0.88)', padding: 24, borderRadius: 22, marginBottom: 14, borderWidth: 1, borderColor: 'rgba(18,192,122,0.45)', shadowColor: '#12c07a', shadowOpacity: 0.25, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
+  cardTotalTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  cardIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(18,192,122,0.14)', justifyContent: 'center', alignItems: 'center' },
+  statsRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
+  statCard: { flex: 1, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)', borderRadius: 20, padding: 18, gap: 8 },
+  statCardOrange: { borderColor: 'rgba(255,183,77,0.35)' },
+  statLabel: { color: '#93a3b8', fontSize: 13 },
+  statValue: { color: '#f8f9fa', fontSize: 24, fontWeight: '800' },
+  labelTotal: { color: '#93a3b8', fontSize: 14 },
   montoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  montoTotal: { color: '#fff', fontSize: 30, fontWeight: 'bold' },
+  montoTotal: { color: '#fff', fontSize: 40, fontWeight: '800' },
   montoDescuento: { color: '#ffb74d', fontSize: 18, fontWeight: '600' },
   buttonColumn: { gap: 12, marginBottom: 30 },
-  btnAction: { backgroundColor: '#bb86fc', padding: 15, borderRadius: 10, alignItems: 'center' },
-  btnText: { color: '#151020', fontWeight: 'bold', fontSize: 16 },
-  btnHistorial: { backgroundColor: '#241b35', borderWidth: 1, borderColor: '#bb86fc', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
-  btnHistorialText: { color: '#bb86fc', fontWeight: '600', fontSize: 15 },
-  resumenSection: { borderTopWidth: 1, borderColor: '#3b2b59', paddingTop: 20 },
+  btnAction: { backgroundColor: '#12c07a', padding: 17, borderRadius: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, shadowColor: '#12c07a', shadowOpacity: 0.45, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  btnText: { color: '#030805', fontWeight: 'bold', fontSize: 16 },
+  btnHistorial: { backgroundColor: '#0a1f16', borderWidth: 1, borderColor: '#12c07a', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
+  btnHistorialText: { color: '#12c07a', fontWeight: '600', fontSize: 15 },
+  resumenSection: { borderTopWidth: 1, borderColor: '#14532d', paddingTop: 20 },
   sectionTitle: { color: '#f8f9fa', fontSize: 18, marginBottom: 10, fontWeight: '600' },
-  resumenText: { color: '#7f8c8d' },
-  jornadaItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#241b35', borderRadius: 10, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#3b2b59' },
+  resumenText: { color: '#93a3b8', backgroundColor: 'rgba(10,31,22,0.5)', borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(18,192,122,0.3)', borderRadius: 16, padding: 18, textAlign: 'center', overflow: 'hidden' },
+  jornadaItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#0a1f16', borderRadius: 10, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#14532d' },
   jornadaZona: { color: '#f8f9fa', fontWeight: '600', fontSize: 15 },
-  jornadaFecha: { color: '#9fa8da', fontSize: 13, marginTop: 2 },
-  jornadaTotal: { color: '#bb86fc', fontWeight: 'bold', fontSize: 16 },
-  emptyContainer: { flex: 1, backgroundColor: '#151020', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
-  emptyIconContainer: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#241b35', justifyContent: 'center', alignItems: 'center', marginBottom: 24, borderWidth: 1.5, borderColor: '#bb86fc' },
-  emptyIconText: { color: '#bb86fc', fontSize: 28, fontWeight: 'bold' },
-  emptyTitle: { color: '#f8f9fa', fontSize: 22, fontWeight: 'bold', textAlign: 'center', marginBottom: 10 },
-  emptySubtitle: { color: '#9fa8da', fontSize: 15, textAlign: 'center', lineHeight: 22, marginBottom: 36 },
-  primaryButton: { backgroundColor: '#bb86fc', borderRadius: 14, paddingVertical: 16, paddingHorizontal: 28, alignItems: 'center', width: '100%' },
-  primaryButtonText: { color: '#151020', fontWeight: 'bold', fontSize: 16 },
+  jornadaFecha: { color: '#93a3b8', fontSize: 13, marginTop: 2 },
+  jornadaTotal: { color: '#12c07a', fontWeight: 'bold', fontSize: 16 },
+  smokeImage: { position: 'absolute', width: '100%', height: '100%', opacity: 1 },
+  emptyContainer: { flex: 1, backgroundColor: 'transparent', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
+  emptyIconContainer: { width: 160, height: 160, borderRadius: 80, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 28 },
+  emptyLogo: { width: 160, height: 160 },
+  emptyIconText: { color: '#12c07a', fontSize: 28, fontWeight: 'bold' },
+  emptyTitle: { color: '#f8f9fa', fontSize: 30, fontWeight: '800', textAlign: 'center', marginBottom: 12, letterSpacing: -0.5 },
+  emptySubtitle: { color: '#8fa89c', fontSize: 15, textAlign: 'center', lineHeight: 23, marginBottom: 38, maxWidth: 420 },
+  primaryButton: { backgroundColor: '#12c07a', borderRadius: 14, paddingVertical: 16, paddingHorizontal: 28, alignItems: 'center', width: '100%', maxWidth: 440, shadowColor: '#12c07a', shadowOpacity: 0.5, shadowRadius: 16, shadowOffset: { width: 0, height: 0 } },
+  primaryButtonText: { color: '#04120c', fontWeight: '800', fontSize: 16 },
 
   // Estilos de los Modales
   modalOverlay: {
@@ -279,58 +353,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20
   },
-  modalContent: {
-    backgroundColor: '#241b35',
-    borderRadius: 20,
-    padding: 20,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#3b2b59',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
-    elevation: 6
-  },
+  modalContent: { overflow: 'hidden', backgroundColor: '#030805', borderRadius: 26, padding: 34, width: '92%', maxWidth: 420, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)' },
   modalIconContainer: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#3b2b59',
+    backgroundColor: '#14532d',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#bb86fc'
+    borderColor: '#12c07a'
   },
   modalIconText: {
     fontSize: 18
   },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#f8f9fa',
-    marginBottom: 8,
-    textAlign: 'center'
-  },
-  modalMessage: {
-    fontSize: 14,
-    color: '#9fa8da',
-    textAlign: 'center',
-    marginBottom: 20,
-    lineHeight: 20
-  },
+  modalTitle: { fontSize: 23, fontWeight: 'bold', color: '#f8f9fa', marginBottom: 8, textAlign: 'center' },
+  modalMessage: { fontSize: 16, color: '#93a3b8', textAlign: 'center', marginBottom: 20, lineHeight: 23 },
   modalButtonPrimary: {
-    backgroundColor: '#bb86fc',
+    backgroundColor: '#12c07a',
     borderRadius: 12,
     paddingVertical: 14,
     width: '100%',
     alignItems: 'center'
   },
   modalButtonPrimaryText: {
-    color: '#151020',
+    color: '#030805',
     fontWeight: 'bold',
     fontSize: 15
   }
