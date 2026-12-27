@@ -9,7 +9,7 @@ export default function AppHeader() {
   return (
     <View style={styles.topBar}>
       <View style={styles.brandRow}>
-        <Image source={require('../../assets/logo.png')} style={styles.logoMini} resizeMode='contain' />
+        <Image source={require('../../assets/logo-transparente.png')} style={styles.logoMini} resizeMode='contain' />
         <Text style={styles.brandName}>Cobri<Text style={{ color: '#12c07a' }}>x</Text></Text>
       </View>
       <View style={styles.actions}>
@@ -20,7 +20,7 @@ export default function AppHeader() {
           <Ionicons name='ellipsis-vertical' size={22} color='#f8f9fa' />
         </TouchableOpacity>
       </View>
-      <Modal animationType='fade' transparent visible={visible} onRequestClose={() => setVisible(false)}>
+      {visible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
         <View style={styles.overlay}>
           <View style={styles.card}>
             <Text style={styles.title}>Notificaciones</Text>
@@ -30,7 +30,7 @@ export default function AppHeader() {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </View>)}
     </View>
   );
 }
@@ -38,7 +38,7 @@ export default function AppHeader() {
 const styles = StyleSheet.create({
   topBar: { width: '100%', maxWidth: 560, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14, marginBottom: 18 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoMini: { width: 42, height: 42, borderRadius: 21 },
+  logoMini: { width: 42, height: 42 },
   brandName: { fontSize: 22, fontWeight: '800', color: '#f8f9fa' },
   actions: { flexDirection: 'row', gap: 10 },
   iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.25)', justifyContent: 'center', alignItems: 'center' },

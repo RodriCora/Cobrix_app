@@ -2,21 +2,25 @@ import AppHeader from '../components/AppHeader';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+let cacheInicio: any = null;
 
 export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [perfil, setPerfil] = useState<any>(null);
+  const [perfil, setPerfil] = useState<any>(cacheInicio?.perfil ?? null);
   const [rutasCache, setRutasCache] = useState<any[]>([]);
-  const [jornadasFiltradas, setJornadasFiltradas] = useState<any[]>([]);
-  const [totalRecaudado, setTotalRecaudado] = useState(0);
-  const [totalDescuentos, setTotalDescuentos] = useState(0);
-  const [totalCombustible, setTotalCombustible] = useState(0);
-  const [totalPeaje, setTotalPeaje] = useState(0);
-  const [totalGastosExtra, setTotalGastosExtra] = useState(0);
-  const [cargando, setCargando] = useState(true);
+  const [jornadasFiltradas, setJornadasFiltradas] = useState<any[]>(cacheInicio?.jornadasFiltradas ?? []);
+  const [totalRecaudado, setTotalRecaudado] = useState(cacheInicio?.totalRecaudado ?? 0);
+  const [totalDescuentos, setTotalDescuentos] = useState(cacheInicio?.totalDescuentos ?? 0);
+  const [totalCombustible, setTotalCombustible] = useState(cacheInicio?.totalCombustible ?? 0);
+  const [totalPeaje, setTotalPeaje] = useState(cacheInicio?.totalPeaje ?? 0);
+  const [totalGastosExtra, setTotalGastosExtra] = useState(cacheInicio?.totalGastosExtra ?? 0);
+  const [cargando, setCargando] = useState(!cacheInicio);
+  useEffect(() => { if (perfil) cacheInicio = { perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset }; }, [perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset]);
 
   // Estados para controlar el modal de aviso
   const [modalAvisoVisible, setModalAvisoVisible] = useState(false);
@@ -24,8 +28,8 @@ export default function HomeScreen() {
   const [mensajeAviso, setMensajeAviso] = useState('');
 
   // Inicializado en 'mes' para que aparezca seleccionado por defecto
-  const [filtroTipo, setFiltroTipo] = useState<'hoy' | 'mes'>('mes');
-  const [mesOffset, setMesOffset] = useState(0);
+  const [filtroTipo, setFiltroTipo] = useState<'hoy' | 'mes'>(cacheInicio?.filtroTipo ?? 'mes');
+  const [mesOffset, setMesOffset] = useState(cacheInicio?.mesOffset ?? 0);
 
   const rangoPeriodo = (perfilActivo: any, offset: number) => {
     const inicio = parseInt(perfilActivo?.ciclo?.inicio) || 1;
@@ -100,7 +104,6 @@ export default function HomeScreen() {
     useCallback(() => {
       const cargarDatosIniciales = async () => {
         try {
-          setCargando(true);
 
           const dataPerfil = await AsyncStorage.getItem('@cobriflex_perfil_unico');
           let perfilActivo = null;
@@ -148,17 +151,17 @@ export default function HomeScreen() {
   const rangoLabel = rangoPeriodo(perfil, mesOffset).label;
   if (cargando) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <View style={[styles.safeArea, { paddingTop: insets.top }]}>
         <View style={styles.emptyContainer} />
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (!perfil) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#04120c' }}><Image source={require('../../assets/humo.png')} style={styles.smokeImage} resizeMode="cover" /><View style={styles.emptyContainer}>
+      <View style={{ flex: 1 }}><View style={styles.emptyContainer}>
           <View style={styles.emptyIconContainer}>
-            <Image source={require('../../assets/logo.png')} style={styles.emptyLogo} resizeMode="contain" />
+            <Image source={require('../../assets/logo-transparente.png')} style={styles.emptyLogo} resizeMode="contain" />
           </View>
           <Text style={styles.emptyTitle}>{'\u00A1Bienvenido a Cobrix!'}</Text>
           <Text style={styles.emptySubtitle}>{'Para comenzar a registrar tus rutas, ganancias y m\u00E9tricas, primero necesit\u00E1s configurar tu perfil de trabajo.'}</Text>
@@ -174,12 +177,19 @@ export default function HomeScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <Image source={require('../../assets/humo.png')} style={styles.smokeImage} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
+    <View style={[styles.safeArea, { paddingTop: insets.top }]}>
+      
       <AppHeader />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View><Text style={styles.brandTitle}>Hola, {perfil.nombre}</Text><Text style={styles.subtitle}>Así va tu cobranza</Text></View>
+        </View>
+
+        {/* ACCIONES */}
+        <View style={styles.buttonColumn}>
+          <TouchableOpacity style={styles.btnAction} onPress={() => router.push('/nueva-ruta')} activeOpacity={0.85}>
+            <Ionicons name='add-circle' size={22} color='#030805' /><Text style={styles.btnText}>Nueva Jornada</Text>
+          </TouchableOpacity>
         </View>
 
         {/* SELECTOR DE PERÃODO */}
@@ -199,13 +209,13 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
         {filtroTipo === 'mes' && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginBottom: 14 }}>
-            <TouchableOpacity onPress={() => cambiarMes(-1)} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center' }}>
-              <Ionicons name='chevron-back' size={20} color='#12c07a' />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 8 }}>
+            <TouchableOpacity onPress={() => cambiarMes(-1)} style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name='chevron-back' size={16} color='#12c07a' />
             </TouchableOpacity>
-            <Text style={{ color: '#f8f9fa', fontSize: 15, fontWeight: '700', textTransform: 'capitalize', minWidth: 150, textAlign: 'center' }}>{nombreMes}</Text>
-            <TouchableOpacity onPress={() => cambiarMes(1)} disabled={mesOffset === 0} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center', opacity: mesOffset === 0 ? 0.3 : 1 }}>
-              <Ionicons name='chevron-forward' size={20} color='#12c07a' />
+            <Text style={{ color: '#f8f9fa', fontSize: 13, fontWeight: '700', textTransform: 'capitalize', minWidth: 120, textAlign: 'center' }}>{nombreMes}</Text>
+            <TouchableOpacity onPress={() => cambiarMes(1)} disabled={mesOffset === 0} style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', justifyContent: 'center', alignItems: 'center', opacity: mesOffset === 0 ? 0.3 : 1 }}>
+              <Ionicons name='chevron-forward' size={16} color='#12c07a' />
             </TouchableOpacity>
           </View>
         )}
@@ -213,17 +223,17 @@ export default function HomeScreen() {
         <View style={styles.cardTotal}>
           <View style={styles.cardTotalTop}>
             <View style={styles.cardIcon}><Ionicons name='wallet-outline' size={20} color='#12c07a' /></View>
-            <Text style={styles.labelTotal}>Total recaudado ({filtroTipo === 'hoy' ? 'hoy' : rangoLabel})</Text>
-            <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+            <Text style={styles.labelTotal}>Total recaudado{filtroTipo === 'hoy' ? ' (hoy)' : ''}</Text>
+            <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 128, backgroundColor: 'rgba(18,192,122,0.12)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
               <Ionicons name='briefcase-outline' size={15} color='#12c07a' />
               <Text style={{ color: '#93a3b8', fontSize: 12 }}>Jornadas</Text>
-              <Text style={{ color: '#f8f9fa', fontSize: 15, fontWeight: '800' }}>{jornadasFiltradas.length}</Text>
+              <Text style={{ color: '#f8f9fa', fontSize: 15, fontWeight: '800', minWidth: 22, textAlign: 'center' }}>{jornadasFiltradas.length}</Text>
             </View>
           </View>
           <Text style={styles.montoTotal}>$ {totalRecaudado.toLocaleString('es-AR')}</Text>
         </View>
 
-        <View style={[styles.statCard, styles.statCardOrange, { marginBottom: 20 }]}>
+        <View style={[styles.statCard, styles.statCardOrange, { marginBottom: 14 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View style={[styles.cardIcon, { backgroundColor: 'rgba(255,183,77,0.14)' }]}><Ionicons name='pricetag-outline' size={20} color='#ffb74d' /></View>
             <Text style={[styles.statLabel, { fontSize: 15, fontWeight: '700', color: '#f8f9fa' }]}>Restas</Text>
@@ -234,12 +244,6 @@ export default function HomeScreen() {
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={{ color: '#9db8aa', fontSize: 13 }}>Gastos extra</Text><Text style={{ color: '#ff50a0', fontSize: 16, fontWeight: '700' }}>$ {totalGastosExtra.toLocaleString('es-AR')}</Text></View>
         </View>
 
-        {/* ACCIONES */}
-        <View style={styles.buttonColumn}>
-          <TouchableOpacity style={styles.btnAction} onPress={() => router.push('/nueva-ruta')} activeOpacity={0.85}>
-            <Ionicons name='add-circle' size={22} color='#030805' /><Text style={styles.btnText}>Nueva Jornada</Text>
-          </TouchableOpacity>
-        </View>
 
         {/* RESUMEN */}
         <View style={styles.resumenSection}>
@@ -265,12 +269,7 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* MODAL PERSONALIZADO DE AVISO (ÉXITO / ERROR) */}
-      <Modal
-        animationType="fade"
-        transparent={true}
-        visible={modalAvisoVisible}
-        onRequestClose={() => setModalAvisoVisible(false)}
-      >
+      {modalAvisoVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalIconContainer}>
@@ -288,43 +287,43 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
-    </SafeAreaView>
+      </View>)}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#030805' },
-  scrollContent: { padding: 20, paddingBottom: 120, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  brandTitle: { fontSize: 27, fontWeight: '800', color: '#f8f9fa' },
+  safeArea: { flex: 1 },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 0, paddingBottom: 120, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  brandTitle: { fontSize: 23, fontWeight: '800', color: '#f8f9fa' },
   subtitle: { color: '#8fa89c', fontSize: 14, marginTop: 3 },
   logoCF: { width: 45, height: 45, borderRadius: 22.5, backgroundColor: '#14532d', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#12c07a' },
   logoText: { color: '#12c07a', fontWeight: 'bold' },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, marginBottom: 18 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoMini: { width: 42, height: 42, borderRadius: 21 },
+  logoMini: { width: 42, height: 42 },
   brandName: { fontSize: 22, fontWeight: '800', color: '#f8f9fa' },
   iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.25)', justifyContent: 'center', alignItems: 'center' },
-  selectorContainer: { flexDirection: 'row', backgroundColor: 'rgba(10,31,22,0.72)', borderRadius: 999, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: '#14532d' },
-  selectorBtn: { flex: 1, paddingVertical: 11, alignItems: 'center', borderRadius: 999 },
+  selectorContainer: { flexDirection: 'row', backgroundColor: 'rgba(10,31,22,0.72)', borderRadius: 999, padding: 3, marginBottom: 8, borderWidth: 1, borderColor: '#14532d' },
+  selectorBtn: { flex: 1, paddingVertical: 6, alignItems: 'center', borderRadius: 999 },
   selectorBtnActive: { backgroundColor: '#12c07a' },
-  selectorText: { color: '#93a3b8', fontSize: 13, fontWeight: '600' },
+  selectorText: { color: '#93a3b8', fontSize: 12, fontWeight: '600' },
   selectorTextActive: { color: '#030805', fontWeight: 'bold' },
-  cardTotal: { backgroundColor: 'rgba(13,46,32,0.88)', padding: 24, borderRadius: 22, marginBottom: 14, borderWidth: 1, borderColor: 'rgba(18,192,122,0.45)', shadowColor: '#12c07a', shadowOpacity: 0.25, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
-  cardTotalTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
-  cardIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'rgba(18,192,122,0.14)', justifyContent: 'center', alignItems: 'center' },
+  cardTotal: { backgroundColor: 'rgba(13,46,32,0.88)', padding: 14, borderRadius: 20, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(18,192,122,0.45)', shadowColor: '#12c07a', shadowOpacity: 0.25, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
+  cardTotalTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
+  cardIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: 'rgba(18,192,122,0.14)', justifyContent: 'center', alignItems: 'center' },
   statsRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
-  statCard: { flex: 1, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)', borderRadius: 20, padding: 18, gap: 8 },
+  statCard: { flex: 1, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)', borderRadius: 20, padding: 14, gap: 5 },
   statCardOrange: { borderColor: 'rgba(255,183,77,0.35)' },
   statLabel: { color: '#93a3b8', fontSize: 13 },
   statValue: { color: '#f8f9fa', fontSize: 24, fontWeight: '800' },
-  labelTotal: { color: '#93a3b8', fontSize: 14 },
+  labelTotal: { flex: 1, color: '#93a3b8', fontSize: 14 },
   montoRow: { flexDirection: 'row', alignItems: 'baseline' },
-  montoTotal: { color: '#fff', fontSize: 40, fontWeight: '800' },
+  montoTotal: { color: '#fff', fontSize: 32, fontWeight: '800' },
   montoDescuento: { color: '#ffb74d', fontSize: 18, fontWeight: '600' },
-  buttonColumn: { gap: 12, marginBottom: 30 },
-  btnAction: { backgroundColor: '#12c07a', padding: 17, borderRadius: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, shadowColor: '#12c07a', shadowOpacity: 0.45, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  buttonColumn: { gap: 12, marginBottom: 14 },
+  btnAction: { backgroundColor: '#12c07a', padding: 13, borderRadius: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, shadowColor: '#12c07a', shadowOpacity: 0.45, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   btnText: { color: '#030805', fontWeight: 'bold', fontSize: 16 },
   btnHistorial: { backgroundColor: '#0a1f16', borderWidth: 1, borderColor: '#12c07a', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
   btnHistorialText: { color: '#12c07a', fontWeight: '600', fontSize: 15 },
@@ -347,7 +346,7 @@ const styles = StyleSheet.create({
 
   // Estilos de los Modales
   modalOverlay: {
-    flex: 1,
+    flex: 1, marginBottom: -40,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',

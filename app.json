@@ -1,8 +1,8 @@
-{
+﻿{
   "expo": {
     "name": "Cobrix",
     "slug": "cobrix",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "cobrix",
@@ -39,6 +39,10 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#000000",
+      "barStyle": "light-content"
     }
   }
 }

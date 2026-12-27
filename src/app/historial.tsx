@@ -2,13 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import AppHeader from '../components/AppHeader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { Directory as ExpoDirectory, File } from 'expo-file-system';
 import React, { useCallback, useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
     FlatList,
     Image,
     KeyboardAvoidingView,
     Modal,
+    Platform,
+    Share,
     ScrollView,
     StyleSheet,
     Text,
@@ -16,7 +22,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface ConceptoPerfil {
     id: string;
@@ -56,12 +62,112 @@ interface JornadaItem {
     descuentoMonto?: number;
 }
 
+let cacheJornadas: JornadaItem[] | null = null;
+
 export default function HistorialScreen() {
+  const insets = useSafeAreaInsets();
     const router = useRouter();
 
-    const [jornadas, setJornadas] = useState<JornadaItem[]>([]);
+    const [jornadas, setJornadas] = useState<JornadaItem[]>(cacheJornadas ?? []);
     const [busquedaHistorial, setBusquedaHistorial] = useState('');
-    const [cargando, setCargando] = useState(true);
+    const [modalExportarVisible, setModalExportarVisible] = useState(false);
+  const obtenerJornadas = async () => {
+    const historial = await AsyncStorage.getItem('@cobriflex_historial_jornadas');
+    const jornadas = historial ? JSON.parse(historial) : [];
+    return Array.isArray(jornadas) ? jornadas : [];
+  };
+  const fechaTxt = (j: any) => j.fecha ? new Date(j.fecha).toLocaleDateString('es-AR') : '-';
+  const totalTxt = (j: any) => '$' + Math.round(j.totalFinal ?? j.total ?? 0).toLocaleString('es-AR');
+  const exportarPDF = async () => {
+    setModalExportarVisible(false);
+    const jornadas = await obtenerJornadas();
+    const plata = (n: number) => '$' + Math.round(n || 0).toLocaleString('es-AR');
+    const limpio = (t: any) => String(t || '').replace(/[\u{1F000}-\u{1FAFF}\u{2000}-\u{2BFF}\uFE0F]/gu, '').replace(/\s*\(%\)/g, '').replace(/\s+/g, ' ').trim();
+    const total = jornadas.reduce((s: number, j: any) => s + (j.totalFinal ?? j.total ?? 0), 0);
+    const promedio = jornadas.length ? total / jornadas.length : 0;
+    const filas = jornadas.map((j: any) => {
+      const fecha = j.fecha ? new Date(j.fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : '-';
+      const detalle = (j.itemsDesglose || []).filter((i: any) => !/combustible|descuento/i.test(limpio(i.label))).map((i: any) => '<span class="item">' + limpio(i.label) + ' <b>' + (i.tipo === 'porcentaje' ? i.cantidad + '%' : 'x' + i.cantidad) + '</b></span>').join('');
+      const combustible = Number(j.cantidades?.combustible || 0);
+      const otrasRestas = Math.max(0, (j.totalRestas || 0) - combustible);
+      const totalDia = j.subtotalSuma ?? ((j.totalFinal ?? j.total ?? 0) + (j.totalRestas || 0) + (j.descuentoMonto || 0));
+      const bloque =
+        '<div>Total día <b>' + plata(totalDia) + '</b></div>' +
+        (combustible ? '<div class="neg">Combustible -' + plata(combustible) + '</div>' : '') +
+        (otrasRestas ? '<div class="neg">Restas -' + plata(otrasRestas) + '</div>' : '') +
+        (j.descuentoMonto ? '<div class="neg">Descuento ' + (j.porcentajeDescuento || 0) + '% -' + plata(j.descuentoMonto) + '</div>' : '') +
+        '<div class="fin">' + plata(j.totalFinal ?? j.total ?? 0) + '</div>';
+      return '<tr><td>' + fecha + '</td><td><b>' + (limpio(j.zona) || '-') + '</b></td><td class="det">' + detalle + '</td><td class="r tot">' + bloque + '</td></tr>';
+    }).join('');
+    const html = '<html><head><meta charset="utf-8"><title>COBRIX - Jornadas</title><style>' +
+      'body{font-family:Helvetica,Arial,sans-serif;margin:0;padding:14px 16px;color:#16211a;font-size:9.5px}' +
+      '.head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #12c07a;padding-bottom:5px}' +
+      '.marca{font-size:17px;font-weight:800;letter-spacing:2px}.marca span{color:#12c07a}' +
+      '.resumen{color:#44554a;font-size:10px}.resumen b{color:#0a5c38}' +
+      'table{width:100%;border-collapse:collapse;margin-top:6px}' +
+      'th{text-align:left;font-size:8px;letter-spacing:1px;text-transform:uppercase;color:#6b7d72;padding:3px 4px;border-bottom:1px solid #12c07a}' +
+      'td{padding:3px 4px;border-bottom:1px solid #edf2ee;white-space:nowrap}' +
+      'tr:nth-child(even) td{background:#fafcfa}' +
+      '.det{white-space:normal;color:#44554a}.r{text-align:right}.item{display:inline-block;background:#eef6f1;border:1px solid #d7e8dd;border-radius:4px;padding:1px 6px;margin:1px 2px 1px 0}.item b{color:#0a5c38}.tot{font-size:9px;color:#44554a;line-height:1.5}.tot .neg{color:#c0392b}.tot .fin{border-top:1px solid #12c07a;margin-top:2px;padding-top:2px;font-size:12px;font-weight:800;color:#0a5c38}' +
+      '.cierre{display:flex;justify-content:space-between;background:#03130b;color:#fff;border-radius:6px;padding:7px 12px;margin-top:8px;font-size:11px}' +
+      '.cierre b{color:#12c07a;font-size:14px}' +
+      '@page{margin:8mm}@media print{body{padding:0}}' +
+      '</style></head><body>' +
+      '<div class="head"><div class="marca">COBRI<span>X</span></div><div class="resumen">' + '' + (jornadas.length + (jornadas.length === 1 ? ' jornada' : ' jornadas')) + ' · Promedio <b>' + plata(promedio) + '</b> · Total <b>' + plata(total) + '</b></div></div>' +
+      '<table><tr><th>Fecha</th><th>Zona</th><th>Detalle</th><th class="r">Total</th></tr>' + filas + '</table>' +
+      '<div class="cierre"><span>Total acumulado</span><b>' + plata(total) + '</b></div>' +
+      '</body></html>';
+    if (Platform.OS === 'web') {
+      const w = window.open('', '_blank');
+      if (w) { w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 500); }
+    } else {
+      const { uri } = await Print.printToFileAsync({ html });
+      if (Platform.OS === 'android') {
+        const guardada = await AsyncStorage.getItem('@cobriflex_carpeta_pdf_v2');
+        let carpeta: ExpoDirectory;
+        if (guardada) {
+          carpeta = new ExpoDirectory(guardada);
+        } else {
+          carpeta = (await ExpoDirectory.pickDirectoryAsync()) as unknown as ExpoDirectory;
+          await AsyncStorage.setItem('@cobriflex_carpeta_pdf_v2', carpeta.uri);
+        }
+        for (const item of carpeta.list()) {
+          if (item.name === 'Reporte-COBRIX.pdf') item.delete();
+        }
+        const destino = carpeta.createFile('Reporte-COBRIX.pdf', 'application/pdf');
+        destino.write(await new File(uri).bytes());
+        Alert.alert('PDF guardado', 'El reporte se descargo en la carpeta elegida.');
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Reporte COBRIX', UTI: 'com.adobe.pdf' });
+      }
+    }
+  };
+  const enviarWhatsApp = async () => {
+    setModalExportarVisible(false);
+    const jornadas = await obtenerJornadas();
+    const total = jornadas.reduce((s: number, j: any) => s + (j.totalFinal ?? j.total ?? 0), 0);
+    const plata = (n: number) => '$' + Math.round(n || 0).toLocaleString('es-AR');
+    const limpio = (t: any) => String(t || '').replace(/[\u{1F000}-\u{1FAFF}\u{2000}-\u{2BFF}\uFE0F]/gu, '').replace(/\s*\(%\)/g, '').replace(/\s+/g, ' ').trim();
+    const lineas = jornadas.map((j: any) => {
+      const detalle = (j.itemsDesglose || []).filter((i: any) => !/combustible|descuento/i.test(limpio(i.label))).map((i: any) => limpio(i.label) + ' ' + (i.tipo === 'porcentaje' ? i.cantidad + '%' : 'x' + i.cantidad)).join(' \u00B7 ');
+      const combustible = Number(j.cantidades?.combustible || 0);
+      const otrasRestas = Math.max(0, (j.totalRestas || 0) - combustible);
+      const totalDia = j.subtotalSuma ?? ((j.totalFinal ?? j.total ?? 0) + (j.totalRestas || 0) + (j.descuentoMonto || 0));
+      return '*' + fechaTxt(j) + ' - ' + (limpio(j.zona) || '-') + '*\n' +
+        (detalle ? detalle + '\n' : '') +
+        'Total d\u00EDa: ' + plata(totalDia) + '\n' +
+        (combustible ? 'Combustible: -' + plata(combustible) + '\n' : '') +
+        (otrasRestas ? 'Restas: -' + plata(otrasRestas) + '\n' : '') +
+        (j.descuentoMonto ? 'Descuento ' + (j.porcentajeDescuento || 0) + '%: -' + plata(j.descuentoMonto) + '\n' : '') +
+        '*Total: ' + plata(j.totalFinal ?? j.total ?? 0) + '*';
+    }).join('\n\n');
+    const promedio = jornadas.length ? total / jornadas.length : 0;
+    const texto = '*COBRIX - Historial*\n' + (jornadas.length + (jornadas.length === 1 ? ' jornada' : ' jornadas')) + '\n\n' + lineas + '\n\n*Total acumulado: ' + plata(total) + '*\nPromedio: ' + plata(promedio);
+    if (Platform.OS === 'web') window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+    else await Share.share({ message: texto, title: 'Historial COBRIX' });
+  };
+
+    const [cargando, setCargando] = useState(cacheJornadas === null);
 
     const [modalDetalleVisible, setModalDetalleVisible] =
         useState(false);
@@ -130,14 +236,14 @@ export default function HistorialScreen() {
             );
 
             if (!data) {
-                setJornadas([]);
+                cacheJornadas = []; setJornadas([]);
                 return;
             }
 
             const lista = JSON.parse(data);
 
             if (!Array.isArray(lista)) {
-                setJornadas([]);
+                cacheJornadas = []; setJornadas([]);
                 return;
             }
 
@@ -147,7 +253,7 @@ export default function HistorialScreen() {
                     new Date(a.fecha || 0).getTime()
             );
 
-            setJornadas(lista);
+            cacheJornadas = lista; setJornadas(lista);
         } catch (error) {
             mostrarAlerta(
                 'Error',
@@ -1058,7 +1164,7 @@ export default function HistorialScreen() {
                     '@cobriflex_historial_jornadas'
                 );
 
-                setJornadas([]);
+                cacheJornadas = []; setJornadas([]);
 
                 mostrarAlerta(
                     'Historial vaciado',
@@ -1100,15 +1206,8 @@ export default function HistorialScreen() {
      */
 
     return (
-        <SafeAreaView
-            style={styles.container}
-            edges={[
-                'top',
-                'left',
-                'right',
-            ]}
-        >
-            <Image source={require('../../assets/humo.png')} style={{ position: 'absolute', width: '100%', height: '100%', opacity: 1  }} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
+        <View style={[styles.container, { paddingTop: insets.top }]}>
+            
             {/* ================================================== */}
             {/* HEADER */}
             {/* ================================================== */}
@@ -1134,6 +1233,11 @@ export default function HistorialScreen() {
                         Historial
                     </Text>
 
+                    {jornadas.length > 0 && (
+                        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                            <TouchableOpacity onPress={() => setModalExportarVisible(true)} activeOpacity={0.7} style={styles.trashButton}>
+                                <Ionicons name='download-outline' size={18} color='#12c07a' />
+                            </TouchableOpacity>
                     {jornadas.length >
                         0 && (
                             <TouchableOpacity
@@ -1156,6 +1260,8 @@ export default function HistorialScreen() {
                                 </Text>
                             </TouchableOpacity>
                         )}
+                        </View>
+                    )}
                 </View>
 
                 <Text
@@ -1167,6 +1273,15 @@ export default function HistorialScreen() {
                 </Text>
             </View>
 
+            {jornadas.length > 0 && (
+                <View style={[styles.resumenWrap, { marginBottom: 12 }]}>
+                    <View style={styles.buscadorBox}>
+                        <Ionicons name="search" size={18} color="#8fa89c" />
+                        <TextInput style={styles.buscadorInput} placeholder="Buscar por zona, fecha o monto..." placeholderTextColor="#5f7268" value={busquedaHistorial} onChangeText={setBusquedaHistorial} />
+                        {busquedaHistorial.length > 0 && (<TouchableOpacity onPress={() => setBusquedaHistorial('')} hitSlop={12} activeOpacity={0.7} style={{ width: 36, height: 36, justifyContent: 'center', alignItems: 'center' }}><Ionicons name="close-circle" size={22} color="#8fa89c" /></TouchableOpacity>)}
+                    </View>
+                </View>
+            )}
             {/* ================================================== */}
             {/* LISTADO */}
             {/* ================================================== */}
@@ -1179,11 +1294,6 @@ export default function HistorialScreen() {
                         <View style={styles.resumenItem}><Text style={styles.resumenLabel}>JORNADAS</Text><Text style={styles.resumenValor}>{jornadas.length}</Text></View>
                         <View style={styles.resumenDivider} />
                         <View style={styles.resumenItem}><Text style={styles.resumenLabel}>PROMEDIO</Text><Text style={styles.resumenValor}>${Math.round(jornadas.reduce((s,j)=>s+Number(j.totalFinal||0),0)/jornadas.length).toLocaleString('es-AR',{maximumFractionDigits:0})}</Text></View>
-                    </View>
-                    <View style={styles.buscadorBox}>
-                        <Ionicons name="search" size={18} color="#8fa89c" />
-                        <TextInput style={styles.buscadorInput} placeholder="Buscar por zona o perfil..." placeholderTextColor="#5f7268" value={busquedaHistorial} onChangeText={setBusquedaHistorial} />
-                        {busquedaHistorial.length > 0 && (<TouchableOpacity onPress={() => setBusquedaHistorial('')}><Ionicons name="close-circle" size={18} color="#8fa89c" /></TouchableOpacity>)}
                     </View>
                 </View>
             )}
@@ -1229,8 +1339,8 @@ export default function HistorialScreen() {
 <TouchableOpacity style={styles.emptyButton} activeOpacity={0.85} onPress={() => router.push('/nueva-ruta')}><Ionicons name='add-circle' size={22} color='#030805' /><Text style={styles.emptyButtonText}>Nueva Jornada</Text></TouchableOpacity>
                 </View>
             ) : (
-                <FlatList style={{ marginBottom: 84 }}
-                    data={jornadas.filter(j => (j.zona||'').toLowerCase().includes(busquedaHistorial.toLowerCase()) || (j.perfil||'').toLowerCase().includes(busquedaHistorial.toLowerCase()))}
+                <FlatList
+                    data={jornadas.filter(j => { const q = busquedaHistorial.toLowerCase().trim(); if (!q) return true; const fecha = j.fecha ? new Date(j.fecha).toLocaleDateString('es-AR') : ''; return (j.zona||'').toLowerCase().includes(q) || fecha.includes(q) || String(Math.round(Number(j.totalFinal||0))).includes(q.replace(/[^0-9]/g,'')) && q.replace(/[^0-9]/g,'').length > 0; })}
                     keyExtractor={(
                         item,
                         index
@@ -1289,27 +1399,11 @@ export default function HistorialScreen() {
                                         styles.conceptInfoContainer
                                     }
                                 >
-                                    <Text
-                                        style={
-                                            styles.conceptLabel
-                                        }
+                                    <Text numberOfLines={2} ellipsizeMode='tail' style={styles.conceptLabel}
                                     >
                                         📍{' '}
                                         {item.zona ||
                                             'Zona Principal'}
-                                    </Text>
-
-                                    <Text
-                                        style={
-                                            styles.conceptTarifaText
-                                        }
-                                    >
-                                        {
-                                            fechaFormateada
-                                        }{' '}
-                                        •{' '}
-                                        {item.perfil ||
-                                            'Perfil'}
                                     </Text>
                                 </View>
 
@@ -1318,10 +1412,7 @@ export default function HistorialScreen() {
                                         styles.historialMontoWrapper
                                     }
                                 >
-                                    <Text
-                                        style={
-                                            styles.historialMontoText
-                                        }
+                                    <Text numberOfLines={1} adjustsFontSizeToFit style={styles.historialMontoText}
                                     >
                                         $
                                         {Number(
@@ -1348,19 +1439,9 @@ export default function HistorialScreen() {
             {/* MODAL DETALLE */}
             {/* ================================================== */}
 
-            <Modal
-                animationType="slide"
-                transparent
-                visible={
+      {
                     modalDetalleVisible
-                }
-                statusBarTranslucent
-                onRequestClose={() =>
-                    setModalDetalleVisible(
-                        false
-                    )
-                }
-            >
+                 && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
                 <KeyboardAvoidingView
                     behavior="height"
                     style={
@@ -2257,24 +2338,15 @@ export default function HistorialScreen() {
                         </View>
                     </View>
                 </KeyboardAvoidingView>
-            </Modal>
+            </View>)}
 
             {/* ================================================== */}
             {/* MODAL AVISO */}
             {/* ================================================== */}
 
-            <Modal
-                animationType="fade"
-                transparent
-                visible={
+      {
                     modalAvisoVisible
-                }
-                onRequestClose={() =>
-                    setModalAvisoVisible(
-                        false
-                    )
-                }
-            >
+                 && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
                 <View
                     style={
                         styles.modalOverlay
@@ -2286,7 +2358,7 @@ export default function HistorialScreen() {
                         }
                     >
                         <Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }]  }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
-                        <Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }]  }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/logo.png')} style={{ width: 120, height: 68, marginBottom: 8 }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
+                        <Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }]  }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/logo-transparente.png')} style={{ width: 120, height: 68, marginBottom: 8 }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
 
                         <Text
                             style={
@@ -2379,8 +2451,27 @@ export default function HistorialScreen() {
 
                                     {callbackAviso ? 'Sí, eliminar' : 'Aceptar'}
                                 </Text>
-                            </TouchableOpacity></View>)}</View></View></Modal>
-        </SafeAreaView>
+                            </TouchableOpacity></View>)}</View></View></View>)}
+        
+      {modalExportarVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContent}>
+                        <Image source={require('../../assets/logo-transparente.png')} style={{ width: 120, height: 68, marginBottom: 8 }} resizeMode="contain" />
+                        <Text style={styles.modalTitle}>Exportar historial</Text>
+                        <Text style={styles.modalMessage}>Elegi como queres compartirlo.</Text>
+                        <TouchableOpacity style={[styles.modalButtonPrimary, { marginBottom: 10, width: '100%' }]} onPress={exportarPDF} activeOpacity={0.85}>
+                            <Text style={{ color: '#030805', fontWeight: 'bold', fontSize: 15 }}>Descargar PDF</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.modalButtonPrimary, { marginBottom: 10, width: '100%' }]} onPress={enviarWhatsApp} activeOpacity={0.85}>
+                            <Text style={{ color: '#030805', fontWeight: 'bold', fontSize: 15 }}>Enviar por WhatsApp</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={{ width: '100%', borderRadius: 12, paddingVertical: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(18,192,122,0.35)' }} onPress={() => setModalExportarVisible(false)} activeOpacity={0.8}>
+                            <Text style={{ color: '#12c07a', fontWeight: 'bold', fontSize: 15 }}>Cancelar</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </View>)}
+</View>
     );
 }
 
@@ -2393,17 +2484,16 @@ export default function HistorialScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#030805',
-    },
+        },
 
     loadingContainer: {
         flex: 1,
-        backgroundColor: '#030805',
+        backgroundColor: 'transparent',
         justifyContent: 'center',
         alignItems: 'center',
     },
 
-    topBar: { width: '100%', maxWidth: 560, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14 }, brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, logoMini: { width: 42, height: 42, borderRadius: 21 }, brandName: { fontSize: 22, fontWeight: '800', color: '#f8f9fa' },
+    topBar: { width: '100%', maxWidth: 560, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14 }, brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 }, logoMini: { width: 42, height: 42 }, brandName: { fontSize: 22, fontWeight: '800', color: '#f8f9fa' },
     headerContainer: { width: '100%', maxWidth: 560, alignSelf: 'center',
         paddingHorizontal: 20,
         paddingTop: 0,
@@ -2417,7 +2507,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: 4,
+        marginBottom: 0,
     },
 
     backButton: {
@@ -2438,14 +2528,14 @@ const styles = StyleSheet.create({
     },
 
     screenTitle: {
-        fontSize: 24,
-        fontWeight: 'bold',
+        fontSize: 27,
+        fontWeight: '800',
         color: '#f8f9fa',
     },
 
     trashButton: {
-        width: 36,
-        height: 36,
+        width: 32,
+        height: 32,
         borderRadius: 10,
         backgroundColor: '#0a1f16',
         justifyContent: 'center',
@@ -2463,7 +2553,7 @@ const styles = StyleSheet.create({
     scrollContent: { width: '100%', maxWidth: 560, alignSelf: 'center',
         paddingHorizontal: 20,
         paddingTop: 16,
-        paddingBottom: 120,
+        paddingBottom: 100,
     },
 
     conceptCard: {
@@ -2472,7 +2562,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         backgroundColor: '#030805',
         borderRadius: 16,
-        paddingVertical: 18,
+        height: 88,
         paddingHorizontal: 14,
         marginBottom: 12,
         borderWidth: 1,
@@ -2518,11 +2608,13 @@ const styles = StyleSheet.create({
 
     historialMontoWrapper: {
         alignItems: 'flex-end',
+        width: 112,
+        flexShrink: 0,
     },
 
     historialMontoText: {
         color: '#12c07a',
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: 'bold',
         marginBottom: 2,
     },
@@ -2564,7 +2656,7 @@ const styles = StyleSheet.create({
      */
 
     modalOverlay: {
-        flex: 1,
+        flex: 1, marginBottom: -40,
         backgroundColor: 'rgba(0, 0, 0, 0.75)',
         justifyContent: 'center',
         alignItems: 'center',
@@ -2855,3 +2947,4 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
 });
+

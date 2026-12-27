@@ -2,6 +2,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as NavigationBar from 'expo-navigation-bar';
 import { Slot, usePathname } from 'expo-router';
 import BottomNav from '../components/BottomNav';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
+import AppBackground from '../components/AppBackground';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Image, Platform, StyleSheet, Text, View } from 'react-native';
 
@@ -23,7 +26,7 @@ const DotsAnimation = () => {
 
 const LogoC = () => (
   <Image
-    source={require('../../assets/logo.png')}
+    source={require('../../assets/logo-transparente.png')}
     style={styles.logoImage}
     resizeMode="contain"
   />
@@ -31,24 +34,23 @@ const LogoC = () => (
 
 export default function RootLayout() {
   const pathname = usePathname();
-  const mostrarNav = ['/', '/historial', '/facturacion', '/estadisticas', '/configuracion'].includes(pathname);
+  const [tienePerfil, setTienePerfil] = useState(false);
+  useEffect(() => { AsyncStorage.getItem('@cobriflex_perfil_unico').then(v => setTienePerfil(!!v)); }, [pathname]);
+  const mostrarNav = tienePerfil && ['/', '/historial', '/facturacion', '/estadisticas'].includes(pathname);
   const [isLoading, setIsLoading] = useState(true);
   const fadeAnim = useState(new Animated.Value(1))[0];
   const progressAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (Platform.OS === 'android') { NavigationBar.setPositionAsync('absolute'); NavigationBar.setBackgroundColorAsync('#00000000'); NavigationBar.setButtonStyleAsync('light'); }
+    if (Platform.OS === 'android') { NavigationBar.setButtonStyleAsync('light'); NavigationBar.setBackgroundColorAsync('#000000'); }
     Animated.timing(progressAnim, {
       toValue: 1,
       duration: 3000,
       useNativeDriver: false,
     }).start();
     const timer = setTimeout(() => {
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 500,
-        useNativeDriver: true,
-      }).start(() => setIsLoading(false));
+      Animated.timing(fadeAnim, { toValue: 0, duration: 500, useNativeDriver: true }).start();
+      setTimeout(() => setIsLoading(false), 600);
     }, 3000);
     return () => clearTimeout(timer);
   }, []);
@@ -59,7 +61,9 @@ export default function RootLayout() {
   });
 
   return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
     <View style={styles.container}>
+      <AppBackground />
       <Slot />
       {mostrarNav && !isLoading && <BottomNav />}
       {isLoading && (
@@ -80,7 +84,7 @@ export default function RootLayout() {
               </View>
               <View style={styles.subtitleRow}>
                 <View style={styles.subtitleLine} />
-                <Text style={styles.subtitleBrand}>Gestión de cobranzas</Text>
+                <Text style={styles.subtitleBrand}>GESTIÓN DE COBRANZAS</Text>
                 <View style={styles.subtitleLine} />
               </View>
               <View style={styles.progressBarBackground}>
@@ -93,6 +97,7 @@ export default function RootLayout() {
         </Animated.View>
       )}
     </View>
+    </SafeAreaProvider>
   );
 }
 
@@ -107,12 +112,7 @@ const styles = StyleSheet.create({
   },
   smokeImage: { position: 'absolute', width: '100%', height: '100%', opacity: 0.9 },
   versionText: { position: 'absolute', bottom: 34, alignSelf: 'center', fontSize: 12, color: '#7d968a', letterSpacing: 4, fontWeight: '600' },
-  logoImage: {
-    width: 200,
-    height: 200,
-    marginBottom: 6,
-    borderRadius: 100,
-  },
+  logoImage: { width: 200, height: 200, marginBottom: 6 },
   brandRow: { flexDirection: 'row', alignItems: 'baseline' },
   titlePrimary: {
     fontSize: 64,
@@ -127,21 +127,26 @@ const styles = StyleSheet.create({
     letterSpacing: -1,
   },
   subtitleRow: {
+    width: '100%',
+    justifyContent: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 14,
   },
   subtitleLine: {
-    width: 34,
+    width: 18,
     height: 1,
     backgroundColor: 'rgba(167, 243, 208, 0.35)',
   },
   subtitleBrand: {
-    fontSize: 12,
+    width: 240,
+    textAlign: 'center',
+    fontSize: 10,
     color: '#9db3a8',
-    letterSpacing: 5,
-    textTransform: 'uppercase',
-    marginHorizontal: 12,
+    letterSpacing: 2,
+    marginHorizontal: 8,
+    flexShrink: 0,
+    paddingRight: 4,
   },
   progressBarBackground: {
     width: 300,

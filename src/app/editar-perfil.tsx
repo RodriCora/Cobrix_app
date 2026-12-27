@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -55,6 +55,8 @@ const ICONOS_CONCEPTO: { [key: string]: string } = { paquete: 'package-variant-c
 
 export default function PerfilScreen() {
   const router = useRouter();
+  const pathname = usePathname();
+  const destino = pathname === '/nuevo-perfil' ? '/' : '/configuracion';
 
   const [cargando, setCargando] = useState(true);
   const [nombrePerfil, setNombrePerfil] = useState('');
@@ -192,7 +194,7 @@ export default function PerfilScreen() {
 
     mostrarConfirmacion(
       'Eliminar Zona',
-      `¿Estás seguro de eliminar la zona "${zonas[indexAEliminar].nombre}"?`,
+      `¿Estác seguro de eliminar la zona "${zonas[indexAEliminar].nombre}"?`,
       () => {
         const nuevasZonas = zonas.filter((_, index) => index !== indexAEliminar);
         setZonas(nuevasZonas);
@@ -251,7 +253,7 @@ export default function PerfilScreen() {
 
       await AsyncStorage.setItem('@cobriflex_perfil_unico', JSON.stringify(perfilUnicoAGuardar));
       mostrarAlerta('\u{00C9}xito', 'Perfil guardado correctamente.');
-      setTimeout(() => { setModalAvisoVisible(false); router.replace('/configuracion'); }, 2000);
+      setTimeout(() => { setModalAvisoVisible(false); router.replace(destino as any); }, 2000);
     } catch (error) {
       mostrarAlerta('Error', 'No se pudo guardar el perfil.');
     }
@@ -267,8 +269,8 @@ export default function PerfilScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <Image source={require('../../assets/humo.png')} style={styles.smokeImage} resizeMode='cover' {...({ pointerEvents: 'none' } as any)} />
-      <View style={styles.headerContainer}><TouchableOpacity onPress={() => router.replace('/configuracion')} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 4 }}><MaterialCommunityIcons name='arrow-left' size={22} color='#12c07a' /><Text style={{ color: '#12c07a', fontSize: 15, fontWeight: '700' }}>Volver</Text></TouchableOpacity>
+      
+      <View style={styles.headerContainer}><TouchableOpacity onPress={() => router.replace(destino as any)} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 4 }}><MaterialCommunityIcons name='arrow-left' size={22} color='#12c07a' /><Text style={{ color: '#12c07a', fontSize: 15, fontWeight: '700' }}>Volver</Text></TouchableOpacity>
         <Text style={styles.screenTitle}>Configurar Perfil</Text>
         <Text style={styles.screenSubtitle}>Configura las tarifas, ciclos y zonas de cobro de tu negocio.</Text>
       </View>
@@ -461,16 +463,11 @@ export default function PerfilScreen() {
       </KeyboardAvoidingView>
 
       {/* MODAL PERSONALIZADO DE AVISO */}
-      <Modal
-        animationType="fade"
-        transparent={true}
-        visible={modalAvisoVisible}
-        onRequestClose={() => setModalAvisoVisible(false)}
-      >
+      {modalAvisoVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
             <View style={styles.modalIconContainer}>
-              <Image source={require('../../assets/logo.png')} style={{ width: 120, height: 68 }} resizeMode='contain' />
+              <Image source={require('../../assets/logo-transparente.png')} style={{ width: 120, height: 68 }} resizeMode='contain' />
             </View>
             <Text style={styles.modalTitle}>{tituloAviso}</Text>
             <Text style={styles.modalMessage}>{mensajeAviso}</Text>
@@ -487,19 +484,14 @@ export default function PerfilScreen() {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </View>)}
 
       {/* MODAL PERSONALIZADO DE CONFIRMACIÓN */}
-      <Modal
-        animationType="fade"
-        transparent={true}
-        visible={modalConfirmacionVisible}
-        onRequestClose={() => setModalConfirmacionVisible(false)}
-      >
+      {modalConfirmacionVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
             <View style={styles.modalIconContainer}>
-              <Image source={require('../../assets/logo.png')} style={{ width: 120, height: 68 }} resizeMode='contain' />
+              <Image source={require('../../assets/logo-transparente.png')} style={{ width: 120, height: 68 }} resizeMode='contain' />
             </View>
             <Text style={styles.modalTitle}>{tituloConfirmacion}</Text>
             <Text style={styles.modalMessage}>{mensajeConfirmacion}</Text>
@@ -526,7 +518,7 @@ export default function PerfilScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </View>)}
     </SafeAreaView>
   );
 }
@@ -583,9 +575,9 @@ function ZonaInputBox({ nombreNuevaZona, onChangeNombre, onCancel, onSave }: any
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#04120c' },
+  container: { flex: 1 },
   smokeImage: { position: 'absolute', width: '100%', height: '100%', opacity: 0.9 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#050b14' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scrollContainer: { flex: 1 },
   scrollContent: { padding: 18, paddingTop: 4, paddingBottom: 30, width: '100%', maxWidth: 760, alignSelf: 'center' }, // <--- Padding extendido para visibilidad con teclado
   
@@ -595,16 +587,16 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     width: '100%', maxWidth: 760, alignSelf: 'center',
   },
-  screenTitle: { fontSize: 30, fontWeight: 'bold', color: '#f8f9fa', marginBottom: 6 },
+  screenTitle: { fontSize: 27, fontWeight: '800', color: '#f8f9fa', marginBottom: 6 },
   screenSubtitle: { fontSize: 13, color: '#93a3b8', lineHeight: 18 },
 
   cardSection: {
-    backgroundColor: '#0b1624',
+    backgroundColor: 'rgba(11, 22, 36, 0.35)',
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#1d3350',
+    borderColor: 'rgba(90, 170, 130, 0.35)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
@@ -636,9 +628,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   textInputPerfil: { 
-    backgroundColor: '#050b14', 
+    backgroundColor: 'rgba(5, 11, 20, 0.35)', 
     borderWidth: 1, 
-    borderColor: '#243a55', 
+    borderColor: 'rgba(90, 140, 170, 0.35)', 
     borderRadius: 10, 
     paddingHorizontal: 14, 
     paddingVertical: 12, 
@@ -650,12 +642,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row', 
     alignItems: 'center', 
     justifyContent: 'space-between', 
-    backgroundColor: '#050b14', 
+    backgroundColor: 'rgba(5, 11, 20, 0.35)', 
     paddingHorizontal: 12, 
     paddingVertical: 10, 
     borderRadius: 10, 
     borderWidth: 1, 
-    borderColor: '#243a55' 
+    borderColor: 'rgba(90, 140, 170, 0.35)' 
   },
   cicloInputBox: { 
     flex: 1,
@@ -676,7 +668,7 @@ const styles = StyleSheet.create({
     fontWeight: '500' 
   },
   cicloTextInput: { 
-    backgroundColor: '#0e2038', 
+    backgroundColor: 'rgba(14, 32, 56, 0.35)', 
     borderWidth: 1, 
     borderColor: '#12c07a', 
     borderRadius: 8, 
@@ -690,14 +682,14 @@ const styles = StyleSheet.create({
   },
 
   zonasTabs: { flexDirection: 'row', marginVertical: 6 },
-  zonaTabContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, marginRight: 8, borderWidth: 1, borderColor: '#243a55', overflow: 'hidden' },
+  zonaTabContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, marginRight: 8, borderWidth: 1, borderColor: 'rgba(90, 140, 170, 0.35)', overflow: 'hidden' },
   zonaTabContainerActive: { borderColor: '#34d399', shadowColor: '#10b981', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
   zonaTabButton: { paddingVertical: 10, paddingLeft: 14, paddingRight: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
   zonaTabText: { color: '#93a3b8', fontWeight: '600', fontSize: 13 },
   zonaTabTextActive: { color: '#050b14', fontWeight: 'bold', fontSize: 13 },
   deleteTabIcon: { paddingHorizontal: 8, paddingVertical: 10, justifyContent: 'center', alignItems: 'center' },
   deleteTabIconText: { color: '#34d399', fontWeight: 'bold', fontSize: 14 },
-  addZonaTab: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', backgroundColor: '#050b14' },
+  addZonaTab: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', backgroundColor: 'rgba(5, 11, 20, 0.35)' },
   addZonaTabText: { color: '#12c07a', fontWeight: '600', fontSize: 13 },
 
   conceptsListContainer: {
@@ -707,14 +699,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row', 
     alignItems: 'center', 
     justifyContent: 'space-between', 
-    backgroundColor: 'rgba(6, 26, 18, 0.55)', 
+    backgroundColor: 'rgba(6, 26, 18, 0.28)', 
     borderRadius: 16, 
     padding: 14, 
     marginBottom: 10, overflow: 'hidden', 
     borderWidth: 1, 
-    borderColor: '#243a55' 
+    borderColor: 'rgba(90, 140, 170, 0.35)' 
   },
-  conceptCardActive: { borderColor: '#12c07a', backgroundColor: 'rgba(20, 48, 28, 0.65)' },
+  conceptCardActive: { borderColor: '#12c07a', backgroundColor: 'rgba(20, 48, 28, 0.38)' },
   conceptMainInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flex: 1, minWidth: 0, paddingRight: 12 },
   conceptTextContainer: { flex: 1, marginRight: 10 },
   conceptLabel: { color: '#f8f9fa', fontSize: 15, fontWeight: '600' },
@@ -725,28 +717,28 @@ const styles = StyleSheet.create({
   conceptSublabel: { color: '#93a3b8', fontSize: 11, marginTop: 2 },
   unselectedCheckbox: { width: 20, height: 20, borderWidth: 2, borderColor: '#12c07a', borderRadius: 6, marginRight: 4 },
   rightValuesContainer: { alignItems: 'flex-end', width: 112 },
-  valueInputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0b1624', borderRadius: 8, borderWidth: 1, borderColor: 'rgba(140, 230, 63, 0.45)', paddingHorizontal: 8, width: 112, minHeight: 42 },
+  valueInputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(11, 22, 36, 0.35)', borderRadius: 8, borderWidth: 1, borderColor: 'rgba(140, 230, 63, 0.45)', paddingHorizontal: 8, width: 112, minHeight: 42 },
   currencySymbol: { color: '#12c07a', fontWeight: 'bold', marginRight: 4, fontSize: 13 },
   valueInput: { color: '#f8f9fa', paddingVertical: 6, flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: 'bold' },
   checkboxContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
-  miniCheckbox: { width: 14, height: 14, borderWidth: 1, borderColor: '#12c07a', borderRadius: 4, justifyContent: 'center', alignItems: 'center', marginRight: 4, backgroundColor: '#050b14' },
+  miniCheckbox: { width: 14, height: 14, borderWidth: 1, borderColor: '#12c07a', borderRadius: 4, justifyContent: 'center', alignItems: 'center', marginRight: 4, backgroundColor: 'rgba(5, 11, 20, 0.35)' },
   miniCheckboxChecked: { backgroundColor: '#12c07a' },
   checkmark: { color: '#050b14', fontSize: 9, fontWeight: 'bold' },
   checkboxLabel: { color: '#93a3b8', fontSize: 10 },
   activeIndicatorContainer: { paddingHorizontal: 8, paddingVertical: 4 },
   activeIndicatorText: { color: '#12c07a', fontWeight: 'bold', fontSize: 13 },
 
-  customInputBoxInside: { backgroundColor: '#050b14', borderRadius: 12, padding: 14, marginTop: 10, borderWidth: 1, borderColor: '#12c07a' },
-  customInputBox: { backgroundColor: '#0b1624', borderRadius: 12, padding: 16, marginVertical: 10, borderWidth: 1, borderColor: '#12c07a' },
+  customInputBoxInside: { backgroundColor: 'rgba(5, 11, 20, 0.35)', borderRadius: 12, padding: 14, marginTop: 10, borderWidth: 1, borderColor: '#12c07a' },
+  customInputBox: { backgroundColor: 'rgba(11, 22, 36, 0.35)', borderRadius: 12, padding: 16, marginVertical: 10, borderWidth: 1, borderColor: '#12c07a' },
   inputZonaTitle: { color: '#12c07a', fontSize: 15, fontWeight: 'bold', marginBottom: 8 },
-  textInput: { backgroundColor: '#050b14', borderWidth: 1, borderColor: '#243a55', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, color: '#f8f9fa', fontSize: 14 },
+  textInput: { backgroundColor: 'rgba(5, 11, 20, 0.35)', borderWidth: 1, borderColor: 'rgba(90, 140, 170, 0.35)', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, color: '#f8f9fa', fontSize: 14 },
   customActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10, gap: 10 },
   cancelCustomButton: { padding: 8, alignSelf: 'center' },
   cancelCustomText: { color: '#93a3b8', fontSize: 13 },
   saveCustomButton: { backgroundColor: '#12c07a', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 6 },
   saveCustomText: { color: '#050b14', fontWeight: 'bold', fontSize: 13 },
 
-  addCustomConceptBtn: { borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 8, backgroundColor: '#0b1624' },
+  addCustomConceptBtn: { borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 8, backgroundColor: 'rgba(11, 22, 36, 0.35)' },
   addCustomConceptText: { color: '#12c07a', fontWeight: '600', fontSize: 14 },
 
   footerContainer: { marginTop: 10, marginBottom: 8 },
@@ -754,7 +746,7 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: '#050b14', fontWeight: 'bold', fontSize: 16 },
 
   modalOverlay: {
-    flex: 1,
+    flex: 1, marginBottom: -40,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',
