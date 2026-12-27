@@ -14,3 +14,9 @@ revert_*.py
 
 # Backups
 *.bak
+node_modules
+
+node_modules/
+.expo/
+expo-env.d.ts
+*.zip
