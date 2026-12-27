@@ -1,46 +1,16 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+# Scripts de arreglo de una sola vez
+fix_*.py
+arreglar_*.py
+achicar_*.py
+cache_*.py
+igualar_*.py
+medir_*.py
+mover*.py
+mover.js
+arreglo.js
+procesar_*.py
+recuperar.py
+revert_*.py
 
-# dependencies
-node_modules/
-
-# Expo
-.expo/
-dist/
-web-build/
-expo-env.d.ts
-
-# Native
-.kotlin/
-*.orig.*
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
-
-# Metro
-.metro-health-check*
-
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
-.DS_Store
-*.pem
-
-# local env files
-.env*.local
-
-# typescript
-*.tsbuildinfo
-
-example
-
-# generated native folders
-/ios
-/android
-
-.env
-*.zip
+# Backups
+*.bak
