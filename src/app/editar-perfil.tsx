@@ -2,11 +2,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePathname, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
+  Dimensions,
   Modal,
   Platform,
   ScrollView,
@@ -38,7 +40,7 @@ const CONCEPTOS_INICIALES: Concepto[] = [
   { id: 'combustible', label: '\u{26FD} Combustible', tipo: 'resta', desc: 'Valor negativo' },
   { id: 'peaje', label: '\u{1F6E3} Peaje', tipo: 'resta', desc: 'Valor negativo' },
   { id: 'gastos_extra', label: '\u{1F4B8} Gastos extra', tipo: 'resta', desc: 'Valor negativo' },
-  { id: 'descuento_porcentaje', label: '\u{1F4C9} Descuento (%)', tipo: 'porcentaje', desc: 'Descuento porcentual sobre el total' },
+  { id: 'descuento_porcentaje', label: '\u{1F4C9} Descuento (%)', tipo: 'porcentaje', desc: 'Sobre el total' },
 ];
 
 const COLORES_CONCEPTO: { [key: string]: { bg: string; borde: string } } = {
@@ -79,6 +81,8 @@ export default function PerfilScreen() {
   
   const [zonaActivaIndex, setZonaActivaIndex] = useState(0);
   const [mostrarInputZona, setMostrarInputZona] = useState(false);
+  const [alturaTeclado, setAlturaTeclado] = useState(0);
+  const [focoConcepto, setFocoConcepto] = useState<string | null>(null);
   const [nombreNuevaZona, setNombreNuevaZona] = useState('');
   
   const [listaConceptos, setListaConceptos] = useState<Concepto[]>(CONCEPTOS_INICIALES);
@@ -138,6 +142,10 @@ export default function PerfilScreen() {
   };
 
   const toggleConcepto = (id: string) => {
+    const activando = !zonas[zonaActivaIndex]?.conceptosActivos?.[id];
+    const sinValor = id === 'combustible' || id === 'peaje' || id === 'gastos_extra';
+    setFocoConcepto(activando && !sinValor ? id : null);
+    if (!activando || sinValor) Keyboard.dismiss();
     setZonas(prevZonas => {
       const nuevasZonas = [...prevZonas];
       const zonaActual = nuevasZonas[zonaActivaIndex];
@@ -217,7 +225,7 @@ export default function PerfilScreen() {
       desc: 'Tarifa' 
     };
 
-    const nuevaListaConceptos = [...listaConceptos, nuevoItem];
+    const idxComb = listaConceptos.findIndex(c => c.id === 'combustible'); const nuevaListaConceptos = idxComb >= 0 ? [...listaConceptos.slice(0, idxComb), nuevoItem, ...listaConceptos.slice(idxComb)] : [...listaConceptos, nuevoItem];
     setListaConceptos(nuevaListaConceptos);
     
     setZonas(prevZonas => {
@@ -259,6 +267,18 @@ export default function PerfilScreen() {
     }
   };
 
+  const scrollRef = useRef<ScrollView>(null);
+  const offsetRef = useRef(0);
+  const refsConceptos = useRef<any>({});
+  const refsTarjetas = useRef<any>({});
+  const zonaBoxRef = useRef<any>(null);
+  const conceptoBoxRef = useRef<any>(null);
+  const [scrollLibre, setScrollLibre] = useState(false);
+  const asegurarNodoVisible = (nodo: any, esperarTeclado = true) => { const corregir = (animado: boolean) => { scrollRef.current?.measureInWindow?.((_sx: number, sy: number, _sw: number, sh: number) => { nodo?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => { const km = (Keyboard as any).metrics?.(); const limite = Math.min(km ? km.screenY : sy + sh, sy + sh) - 32; if (y + h > limite) { const destino = offsetRef.current + (y + h - limite); setScrollLibre(true); setTimeout(() => { scrollRef.current?.scrollTo({ y: destino, animated: animado }); setTimeout(() => setScrollLibre(false), 900); }, 60); } }); }); }; const km0 = (Keyboard as any).metrics?.(); if (!esperarTeclado || km0) { setTimeout(() => corregir(true), 80); } else { const sub = Keyboard.addListener('keyboardDidShow', () => { sub.remove(); corregir(true); }); } };
+  const asegurarVisible = (id: string) => { const nodo = refsTarjetas.current[id]; const corregir = (animado: boolean) => { scrollRef.current?.measureInWindow?.((_sx: number, sy: number, _sw: number, sh: number) => { nodo?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => { const km = (Keyboard as any).metrics?.(); const limite = Math.min(km ? km.screenY : sy + sh, sy + sh) - 32; if (y + h > limite) { const destino = offsetRef.current + (y + h - limite); setScrollLibre(true); setTimeout(() => { scrollRef.current?.scrollTo({ y: destino, animated: animado }); setTimeout(() => setScrollLibre(false), 900); }, 60); } }); }); }; const km0 = (Keyboard as any).metrics?.(); if (km0) { setTimeout(() => corregir(true), 80); } else { const sub = Keyboard.addListener('keyboardDidShow', () => { sub.remove(); corregir(true); }); } };
+
+  useEffect(() => { const s = Keyboard.addListener('keyboardDidShow', e => setAlturaTeclado(e.endCoordinates.height)); const h = Keyboard.addListener('keyboardDidHide', () => setAlturaTeclado(0)); return () => { s.remove(); h.remove(); }; }, []);
+
   if (cargando) {
     return (
       <View style={styles.center}>
@@ -268,7 +288,7 @@ export default function PerfilScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
       
       <View style={styles.headerContainer}><TouchableOpacity onPress={() => router.replace(destino as any)} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 4 }}><MaterialCommunityIcons name='arrow-left' size={22} color='#12c07a' /><Text style={{ color: '#12c07a', fontSize: 15, fontWeight: '700' }}>Volver</Text></TouchableOpacity>
         <Text style={styles.screenTitle}>Configurar Perfil</Text>
@@ -277,18 +297,18 @@ export default function PerfilScreen() {
 
       <KeyboardAvoidingView 
         style={{ flex: 1 }} 
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={undefined}
       >
-        <ScrollView 
+        <ScrollView ref={scrollRef} scrollEnabled={!alturaTeclado || scrollLibre} overScrollMode="never"
           style={styles.scrollContainer} 
-          contentContainerStyle={styles.scrollContent} 
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: alturaTeclado ? alturaTeclado + 140 : 30 }]}
           showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
+          keyboardShouldPersistTaps="handled" onScroll={e => { offsetRef.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
         >
           
           {/* SECCIÓN 1: DATOS GENERALES Y CICLO */}
           <View style={styles.cardSection}>
-            <Text style={styles.cardSectionTitle}>{'\u{1F4CB} Información General'}</Text>
+            <Text style={styles.cardSectionTitle}>Información General</Text>
             
             <Text style={styles.inputLabel}>Nombre del Perfil / Negocio</Text>
             <TextInput
@@ -302,7 +322,7 @@ export default function PerfilScreen() {
             <Text style={styles.inputLabel}>Ciclo de Cobro (Días)</Text>
             <View style={styles.cicloContainer}>
               <View style={styles.cicloInputBox}>
-                <Text style={styles.cicloSubLabel}>Desde el día</Text>
+                <Text style={styles.cicloSubLabel}>Desde</Text>
                 <TextInput
                   style={styles.cicloTextInput}
                   placeholder="1"
@@ -315,7 +335,7 @@ export default function PerfilScreen() {
               </View>
               <View style={styles.cicloDivider} />
               <View style={styles.cicloInputBox}>
-                <Text style={styles.cicloSubLabel}>Hasta el día</Text>
+                <Text style={styles.cicloSubLabel}>Hasta</Text>
                 <TextInput
                   style={styles.cicloTextInput}
                   placeholder="31"
@@ -331,7 +351,7 @@ export default function PerfilScreen() {
 
           {/* SECCIÓN 2: ZONAS */}
           <View style={styles.cardSection}>
-            <Text style={styles.cardSectionTitle}>{'\u{1F4CD} Zonas de Trabajo'}</Text>
+            <Text style={styles.cardSectionTitle}>Zonas de Trabajo</Text>
             <Text style={styles.cardSectionDesc}>Gestiona las zonas independientes para tu operación.</Text>
 
             <ZonaTabs 
@@ -339,17 +359,17 @@ export default function PerfilScreen() {
               zonaActivaIndex={zonaActivaIndex}
               onSelectZona={setZonaActivaIndex}
               onDeleteZona={eliminarZonaIndex}
-              onOpenAddZona={() => setMostrarInputZona(true)}
+              onOpenAddZona={() => { setMostrarInputZona(true); setTimeout(() => asegurarNodoVisible(zonaBoxRef.current, false), 120); }}
               mostrarInputZona={mostrarInputZona}
             />
 
             {mostrarInputZona && (
-              <ZonaInputBox 
+              <View ref={zonaBoxRef}><ZonaInputBox 
                 nombreNuevaZona={nombreNuevaZona}
                 onChangeNombre={setNombreNuevaZona}
-                onCancel={() => { setMostrarInputZona(false); setNombreNuevaZona(''); }}
+                onFocus={() => asegurarNodoVisible(zonaBoxRef.current)} onCancel={() => { setMostrarInputZona(false); setNombreNuevaZona(''); }}
                 onSave={agregarZonaPropia}
-              />
+              /></View>
             )}
           </View>
 
@@ -357,7 +377,7 @@ export default function PerfilScreen() {
           {!mostrarInputZona && (
             <View style={styles.cardSection}>
               <View style={styles.zoneHeaderRow}>
-                <Text style={styles.cardSectionTitle}>{'\u{1F4B0} Conceptos para: '} {zonas[zonaActivaIndex]?.nombre}</Text>
+                <Text style={styles.cardSectionTitle}>{'Conceptos para: '} {zonas[zonaActivaIndex]?.nombre}</Text>
               </View>
               <Text style={styles.cardSectionDesc}>Selecciona los conceptos activos y define sus valores específicos.</Text>
               
@@ -371,15 +391,15 @@ export default function PerfilScreen() {
                   const incluirCombustible = !!zonas[zonaActivaIndex]?.valores?.[`${concepto.id}_incluirCombustible`];
 
                   return (
-                    <View key={concepto.id} style={[styles.conceptCard, { borderColor: colorIcono.borde }]}>
+                    <View key={concepto.id} ref={(r: any) => { refsTarjetas.current[concepto.id] = r; }} style={[styles.conceptCard, { borderColor: colorIcono.borde }]}>
                       <TouchableOpacity 
                         style={styles.conceptMainInfo} 
                         onPress={() => toggleConcepto(concepto.id)}
                         activeOpacity={0.8}
                       >
                         <View style={styles.conceptTextContainer}>
-                          <View style={[styles.conceptGlow, { backgroundColor: colorIcono.borde }]} /><View style={styles.conceptRow}><View style={[styles.iconBox, { backgroundColor: colorIcono.bg.replace('0.07', '0.20'), borderColor: colorIcono.borde.replace('0.30', '0.50') }]}><MaterialCommunityIcons name={(ICONOS_CONCEPTO[concepto.id] || 'star') as any} size={26} color={colorIcono.borde.replace('0.30', '0.95')} style={{ textShadowColor: colorIcono.borde.replace('0.30', '0.8'), textShadowRadius: 14 } as any} /></View><Text style={styles.conceptLabel}>{concepto.label.split(' ').slice(1).join(' ')}</Text></View>
-                          <Text style={styles.conceptSublabel}>{concepto.desc}</Text>
+                          <View style={[styles.conceptGlow, { backgroundColor: colorIcono.borde }]} /><View style={styles.conceptRow}><View style={[styles.iconBox, { backgroundColor: colorIcono.bg.replace('0.07', '0.20'), borderColor: colorIcono.borde.replace('0.30', '0.50') }]}><MaterialCommunityIcons name={(ICONOS_CONCEPTO[concepto.id] || 'star') as any} size={20} color={colorIcono.borde.replace('0.30', '0.95')} style={{ textShadowColor: colorIcono.borde.replace('0.30', '0.8'), textShadowRadius: 14 } as any} /></View><Text style={styles.conceptLabel} numberOfLines={1}>{concepto.label.split(' ').slice(1).join(' ').replace('Descuento porcentual', 'Porcentual')}</Text></View>
+                          <Text style={styles.conceptSublabel} numberOfLines={1}>{concepto.desc}</Text>
                         </View>
                         {!estaSeleccionado && <View style={styles.unselectedCheckbox} />}
                       </TouchableOpacity>
@@ -396,7 +416,7 @@ export default function PerfilScreen() {
                               placeholderTextColor="#64748c"
                               keyboardType="numeric"
                               value={String(zonas[zonaActivaIndex]?.valores?.[concepto.id] || '')}
-                              onChangeText={(val) => handleValorChange(concepto.id, val)}
+                              onChangeText={(val) => handleValorChange(concepto.id, val)} autoFocus={focoConcepto === concepto.id} onFocus={() => asegurarVisible(concepto.id)} ref={(r: any) => { refsConceptos.current[concepto.id] = r; }}
                             />
                           </View>
 
@@ -425,11 +445,11 @@ export default function PerfilScreen() {
               </View>
 
               {!mostrarInputPersonalizado ? (
-                <TouchableOpacity style={styles.addCustomConceptBtn} onPress={() => setMostrarInputPersonalizado(true)}>
+                <TouchableOpacity style={styles.addCustomConceptBtn} onPress={() => { setMostrarInputPersonalizado(true); setTimeout(() => asegurarNodoVisible(conceptoBoxRef.current, false), 120); }}>
                   <Text style={styles.addCustomConceptText}>+ Agregar concepto personalizado</Text>
                 </TouchableOpacity>
               ) : (
-                <View style={styles.customInputBox}>
+                <View ref={conceptoBoxRef} style={styles.customInputBox}>
                   <Text style={styles.inputZonaTitle}>Nuevo Concepto</Text>
                   <TextInput
                     style={styles.textInput}
@@ -437,7 +457,7 @@ export default function PerfilScreen() {
                     placeholderTextColor="#64748c"
                     value={nuevoConceptoTexto}
                     onChangeText={setNuevoConceptoTexto}
-                    autoFocus
+                    onFocus={() => asegurarNodoVisible(conceptoBoxRef.current)}
                   />
                   <View style={styles.customActions}>
                     <TouchableOpacity style={styles.cancelCustomButton} onPress={() => setMostrarInputPersonalizado(false)}>
@@ -453,11 +473,11 @@ export default function PerfilScreen() {
           )}
 
           {/* BOTÓN FINAL DE GUARDAR */}
-          <View style={styles.footerContainer}>
+          {!mostrarInputZona && !mostrarInputPersonalizado && (<View style={styles.footerContainer}>
             <TouchableOpacity onPress={guardarPerfil} activeOpacity={0.85}><LinearGradient colors={['#12c07a', '#12c07a']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryButtonFull}>
               <MaterialCommunityIcons name='check' size={22} color='#06210f' /><Text style={styles.primaryButtonText}>Guardar Perfil</Text></LinearGradient>
             </TouchableOpacity>
-          </View>
+          </View>)}
 
         </ScrollView>
       </KeyboardAvoidingView>
@@ -525,7 +545,7 @@ export default function PerfilScreen() {
 
 function ZonaTabs({ zonas, zonaActivaIndex, onSelectZona, onDeleteZona, onOpenAddZona, mostrarInputZona }: any) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.zonasTabs}>
+    <View style={[styles.zonasTabs, { flexWrap: 'wrap', gap: 8 }]}>
       {zonas.map((zona: Zona, index: number) => {
         const isActive = zonaActivaIndex === index;
         return (
@@ -546,11 +566,11 @@ function ZonaTabs({ zonas, zonaActivaIndex, onSelectZona, onDeleteZona, onOpenAd
           <Text style={styles.addZonaTabText}>+ Crear Zona</Text>
         </TouchableOpacity>
       )}
-    </ScrollView>
+    </View>
   );
 }
 
-function ZonaInputBox({ nombreNuevaZona, onChangeNombre, onCancel, onSave }: any) {
+function ZonaInputBox({ nombreNuevaZona, onChangeNombre, onCancel, onSave, onFocus }: any) {
   return (
     <View style={styles.customInputBoxInside}>
       <Text style={styles.inputZonaTitle}>Nueva Zona</Text>
@@ -559,8 +579,7 @@ function ZonaInputBox({ nombreNuevaZona, onChangeNombre, onCancel, onSave }: any
         placeholder="Ej. Zona Norte"
         placeholderTextColor="#64748c"
         value={nombreNuevaZona}
-        onChangeText={onChangeNombre}
-        autoFocus
+        onChangeText={onChangeNombre} onFocus={onFocus}
       />
       <View style={styles.customActions}>
         <TouchableOpacity style={styles.cancelCustomButton} onPress={onCancel}>
@@ -592,9 +611,9 @@ const styles = StyleSheet.create({
 
   cardSection: {
     backgroundColor: 'rgba(11, 22, 36, 0.35)',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: 'rgba(90, 170, 130, 0.35)',
     shadowColor: '#000',
@@ -604,7 +623,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   cardSectionTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#f8f9fa',
     marginBottom: 4,
@@ -624,16 +643,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#d7e1ee',
-    marginBottom: 6,
-    marginTop: 10,
+    marginBottom: 5,
+    marginTop: 9,
   },
   textInputPerfil: { 
     backgroundColor: 'rgba(5, 11, 20, 0.35)', 
     borderWidth: 1, 
     borderColor: 'rgba(90, 140, 170, 0.35)', 
     borderRadius: 10, 
-    paddingHorizontal: 14, 
-    paddingVertical: 12, 
+    paddingHorizontal: 12, 
+    paddingVertical: 10, 
     color: '#f8f9fa', 
     fontSize: 15, 
   },
@@ -644,7 +663,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between', 
     backgroundColor: 'rgba(5, 11, 20, 0.35)', 
     paddingHorizontal: 12, 
-    paddingVertical: 10, 
+    paddingVertical: 5, 
     borderRadius: 10, 
     borderWidth: 1, 
     borderColor: 'rgba(90, 140, 170, 0.35)' 
@@ -672,8 +691,8 @@ const styles = StyleSheet.create({
     borderWidth: 1, 
     borderColor: '#12c07a', 
     borderRadius: 8, 
-    width: 44, 
-    height: 36, 
+    width: 38, 
+    height: 30, 
     color: '#f8f9fa', 
     textAlign: 'center', 
     fontSize: 14, 
@@ -682,14 +701,14 @@ const styles = StyleSheet.create({
   },
 
   zonasTabs: { flexDirection: 'row', marginVertical: 6 },
-  zonaTabContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, marginRight: 8, borderWidth: 1, borderColor: 'rgba(90, 140, 170, 0.35)', overflow: 'hidden' },
+  zonaTabContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(90, 140, 170, 0.35)', overflow: 'hidden' },
   zonaTabContainerActive: { borderColor: '#34d399', shadowColor: '#10b981', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  zonaTabButton: { paddingVertical: 10, paddingLeft: 14, paddingRight: 8, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  zonaTabButton: { paddingVertical: 7, paddingLeft: 11, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
   zonaTabText: { color: '#93a3b8', fontWeight: '600', fontSize: 13 },
   zonaTabTextActive: { color: '#050b14', fontWeight: 'bold', fontSize: 13 },
   deleteTabIcon: { paddingHorizontal: 8, paddingVertical: 10, justifyContent: 'center', alignItems: 'center' },
   deleteTabIconText: { color: '#34d399', fontWeight: 'bold', fontSize: 14 },
-  addZonaTab: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', backgroundColor: 'rgba(5, 11, 20, 0.35)' },
+  addZonaTab: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', backgroundColor: 'rgba(5, 11, 20, 0.35)' },
   addZonaTabText: { color: '#12c07a', fontWeight: '600', fontSize: 13 },
 
   conceptsListContainer: {
@@ -701,26 +720,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between', 
     backgroundColor: 'rgba(6, 26, 18, 0.28)', 
     borderRadius: 16, 
-    padding: 14, 
-    marginBottom: 10, overflow: 'hidden', 
+    padding: 8, 
+    marginBottom: 8, overflow: 'hidden', 
     borderWidth: 1, 
     borderColor: 'rgba(90, 140, 170, 0.35)' 
   },
   conceptCardActive: { borderColor: '#12c07a', backgroundColor: 'rgba(20, 48, 28, 0.38)' },
-  conceptMainInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flex: 1, minWidth: 0, paddingRight: 12 },
-  conceptTextContainer: { flex: 1, marginRight: 10 },
-  conceptLabel: { color: '#f8f9fa', fontSize: 15, fontWeight: '600' },
+  conceptMainInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flex: 1, minWidth: 0, paddingRight: 6 },
+  conceptTextContainer: { flex: 1, minWidth: 0, marginRight: 4 },
+  conceptLabel: { color: '#f8f9fa', fontSize: 14, fontWeight: '600', flexShrink: 1 },
   conceptRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  conceptGlow: { position: 'absolute', left: -30, top: -25, width: 110, height: 110, borderRadius: 55, backgroundColor: 'rgba(132, 230, 63, 0.16)', filter: 'blur(28px)' } as any,
-  iconBox: { width: 48, height: 48, borderRadius: 12, backgroundColor: 'rgba(132, 230, 63, 0.12)', borderWidth: 1, borderColor: 'rgba(18, 192, 122, 0.18)', justifyContent: 'center', alignItems: 'center' },
+  conceptGlow: { position: 'absolute', left: -24, top: -18, width: 84, height: 84, borderRadius: 42, opacity: 0.35 },
+  iconBox: { width: 36, height: 36, flexShrink: 0, borderRadius: 12, backgroundColor: 'rgba(132, 230, 63, 0.12)', borderWidth: 1, borderColor: 'rgba(18, 192, 122, 0.18)', justifyContent: 'center', alignItems: 'center' },
   iconEmoji: { fontSize: 20 },
-  conceptSublabel: { color: '#93a3b8', fontSize: 11, marginTop: 2 },
+  conceptSublabel: { color: '#93a3b8', fontSize: 11, marginTop: 2, marginLeft: 48 },
   unselectedCheckbox: { width: 20, height: 20, borderWidth: 2, borderColor: '#12c07a', borderRadius: 6, marginRight: 4 },
-  rightValuesContainer: { alignItems: 'flex-end', width: 112 },
-  valueInputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(11, 22, 36, 0.35)', borderRadius: 8, borderWidth: 1, borderColor: 'rgba(140, 230, 63, 0.45)', paddingHorizontal: 8, width: 112, minHeight: 42 },
-  currencySymbol: { color: '#12c07a', fontWeight: 'bold', marginRight: 4, fontSize: 13 },
-  valueInput: { color: '#f8f9fa', paddingVertical: 6, flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: 'bold' },
-  checkboxContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  rightValuesContainer: { alignItems: 'flex-end', width: 88, flexShrink: 0 },
+  valueInputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(11, 22, 36, 0.35)', borderRadius: 8, borderWidth: 1, borderColor: 'rgba(140, 230, 63, 0.45)', paddingHorizontal: 5, width: '100%', minHeight: 32 },
+  currencySymbol: { color: '#12c07a', fontWeight: 'bold', marginRight: 2, fontSize: 12 },
+  valueInput: { color: '#f8f9fa', paddingVertical: 6, paddingHorizontal: 0, flex: 1, minWidth: 0, textAlign: 'center', fontSize: 13, fontWeight: 'bold' },
+  checkboxContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
   miniCheckbox: { width: 14, height: 14, borderWidth: 1, borderColor: '#12c07a', borderRadius: 4, justifyContent: 'center', alignItems: 'center', marginRight: 4, backgroundColor: 'rgba(5, 11, 20, 0.35)' },
   miniCheckboxChecked: { backgroundColor: '#12c07a' },
   checkmark: { color: '#050b14', fontSize: 9, fontWeight: 'bold' },

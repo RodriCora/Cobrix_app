@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "Cobrix",
     "slug": "cobrix",
@@ -19,7 +19,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.KalcuPacKApp2.x0"
+      "package": "com.anonymous.KalcuPacKApp2.x0",
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "output": "static",

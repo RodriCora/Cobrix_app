@@ -65,6 +65,7 @@ export default function RootLayout() {
     <View style={styles.container}>
       <AppBackground />
       <Slot />
+      {Platform.OS === 'android' && <LinearGradient pointerEvents='none' colors={['transparent', '#04120c', '#04120c']} locations={[0, 0.55, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: (initialWindowMetrics?.insets.bottom ?? 0) + 56 }} />}
       {mostrarNav && !isLoading && <BottomNav />}
       {isLoading && (
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
