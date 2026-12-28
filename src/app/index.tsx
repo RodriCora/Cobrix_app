@@ -35,8 +35,6 @@ export default function HomeScreen() {
   const [totalPeaje, setTotalPeaje] = useState(cacheInicio?.totalPeaje ?? 0);
   const [totalGastosExtra, setTotalGastosExtra] = useState(cacheInicio?.totalGastosExtra ?? 0);
   const [cargando, setCargando] = useState(!cacheInicio);
-  /* --- Guardar en cache --- */
-  useEffect(() => { if (perfil) cacheInicio = { perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset }; }, [perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset]);
   /* --- Modal de aviso --- */
   const [modalAvisoVisible, setModalAvisoVisible] = useState(false);
   const [tituloAviso, setTituloAviso] = useState('');
@@ -44,6 +42,9 @@ export default function HomeScreen() {
   /* --- Filtro de periodo: 'mes' por defecto --- */
   const [filtroTipo, setFiltroTipo] = useState<'hoy' | 'mes'>(cacheInicio?.filtroTipo ?? 'mes');
   const [mesOffset, setMesOffset] = useState(cacheInicio?.mesOffset ?? 0);
+
+  /* --- Guardar en cache --- */
+  useEffect(() => { if (perfil) cacheInicio = { perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset }; }, [perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset]);
   /*
    * ============================================================
    * 4. RANGO DEL PERIODO
