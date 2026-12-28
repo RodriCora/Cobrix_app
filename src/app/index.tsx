@@ -1,3 +1,8 @@
+/*
+ * ============================================================
+ * 1. IMPORTS
+ * ============================================================
+ */
 import AppHeader from '../components/AppHeader';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -6,9 +11,19 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+/*
+ * ============================================================
+ * 2. COMPONENTE
+ * ============================================================
+ */
 let cacheInicio: any = null;
 
 export default function HomeScreen() {
+  /*
+   * ============================================================
+   * 3. ESTADO
+   * ============================================================
+   */
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [perfil, setPerfil] = useState<any>(cacheInicio?.perfil ?? null);
@@ -20,16 +35,20 @@ export default function HomeScreen() {
   const [totalPeaje, setTotalPeaje] = useState(cacheInicio?.totalPeaje ?? 0);
   const [totalGastosExtra, setTotalGastosExtra] = useState(cacheInicio?.totalGastosExtra ?? 0);
   const [cargando, setCargando] = useState(!cacheInicio);
+  /* --- Guardar en cache --- */
   useEffect(() => { if (perfil) cacheInicio = { perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset }; }, [perfil, totalRecaudado, totalDescuentos, totalCombustible, totalPeaje, totalGastosExtra, jornadasFiltradas, filtroTipo, mesOffset]);
-
-  // Estados para controlar el modal de aviso
+  /* --- Modal de aviso --- */
   const [modalAvisoVisible, setModalAvisoVisible] = useState(false);
   const [tituloAviso, setTituloAviso] = useState('');
   const [mensajeAviso, setMensajeAviso] = useState('');
-
-  // Inicializado en 'mes' para que aparezca seleccionado por defecto
+  /* --- Filtro de periodo: 'mes' por defecto --- */
   const [filtroTipo, setFiltroTipo] = useState<'hoy' | 'mes'>(cacheInicio?.filtroTipo ?? 'mes');
   const [mesOffset, setMesOffset] = useState(cacheInicio?.mesOffset ?? 0);
+  /*
+   * ============================================================
+   * 4. RANGO DEL PERIODO
+   * ============================================================
+   */
 
   const rangoPeriodo = (perfilActivo: any, offset: number) => {
     const inicio = parseInt(perfilActivo?.ciclo?.inicio) || 1;
@@ -63,6 +82,11 @@ export default function HomeScreen() {
     const fmt = (d: Date) => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '');
     return { desde, hasta, label: fmt(desde) + ' - ' + fmt(hasta) + ' ' + hasta.getFullYear() };
   };
+  /*
+   * ============================================================
+   * 5. CALCULAR TOTALES
+   * ============================================================
+   */
   const calcularTotales = (listaRutas: any[], perfilActivo: any, tipoFiltro: 'hoy' | 'mes', offset: number = mesOffset) => {
     if (!perfilActivo) return;
 
@@ -99,6 +123,11 @@ export default function HomeScreen() {
     setTotalPeaje(rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.cantidades?.peaje) || 0), 0));
     setTotalGastosExtra(rutasDelPerfil.reduce((acc: number, ruta: any) => acc + (parseFloat(ruta.cantidades?.gastos_extra) || 0), 0));
   };
+  /*
+   * ============================================================
+   * 6. CARGA DE DATOS
+   * ============================================================
+   */
 
   useFocusEffect(
     useCallback(() => {
@@ -135,6 +164,11 @@ export default function HomeScreen() {
       cargarDatosIniciales();
     }, [filtroTipo, mesOffset])
   );
+  /*
+   * ============================================================
+   * 7. CAMBIAR FILTRO Y PERIODO
+   * ============================================================
+   */
 
   const cambiarFiltro = (nuevoFiltro: 'hoy' | 'mes') => {
     setFiltroTipo(nuevoFiltro);
@@ -147,8 +181,14 @@ export default function HomeScreen() {
     setFiltroTipo('mes');
     calcularTotales(rutasCache, perfil, 'mes', nuevo);
   };
+  /* --- Etiquetas del periodo --- */
   const nombreMes = mesOffset === 0 ? 'Período actual' : mesOffset === -1 ? 'Período anterior' : 'Hace ' + (-mesOffset) + ' períodos';
   const rangoLabel = rangoPeriodo(perfil, mesOffset).label;
+  /*
+   * ============================================================
+   * 8. PANTALLA DE CARGA
+   * ============================================================
+   */
   if (cargando) {
     return (
       <View style={[styles.safeArea, { paddingTop: insets.top }]}>
@@ -156,6 +196,11 @@ export default function HomeScreen() {
       </View>
     );
   }
+  /*
+   * ============================================================
+   * 9. PANTALLA SIN PERFIL
+   * ============================================================
+   */
 
   if (!perfil) {
     return (
@@ -176,8 +221,16 @@ export default function HomeScreen() {
     );
   }
 
+  /*
+   * ============================================================
+   * 10. PANTALLA
+   * ============================================================
+   */
   return (
     <View style={[styles.safeArea, { paddingTop: insets.top }]}>
+      {/* ============================================================ */}
+      {/* 11. ENCABEZADO */}
+      {/* ============================================================ */}
       
       <AppHeader />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -185,14 +238,18 @@ export default function HomeScreen() {
           <View><Text style={styles.brandTitle}>Hola, {perfil.nombre}</Text><Text style={styles.subtitle}>Así va tu cobranza</Text></View>
         </View>
 
-        {/* ACCIONES */}
+        {/* ============================================================ */}
+        {/* 12. ACCIONES */}
+        {/* ============================================================ */}
         <View style={styles.buttonColumn}>
           <TouchableOpacity style={styles.btnAction} onPress={() => router.push('/nueva-ruta')} activeOpacity={0.85}>
             <Ionicons name='add-circle' size={22} color='#030805' /><Text style={styles.btnText}>Nueva Jornada</Text>
           </TouchableOpacity>
         </View>
 
-        {/* SELECTOR DE PERÃODO */}
+        {/* ============================================================ */}
+        {/* 13. SELECTOR DE PERIODO */}
+        {/* ============================================================ */}
         <View style={styles.selectorContainer}>
           <TouchableOpacity
             style={[styles.selectorBtn, filtroTipo === 'hoy' && styles.selectorBtnActive]}
@@ -219,6 +276,9 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         )}
+        {/* ============================================================ */}
+        {/* 14. TOTAL RECAUDADO */}
+        {/* ============================================================ */}
 
         <View style={styles.cardTotal}>
           <View style={styles.cardTotalTop}>
@@ -245,7 +305,9 @@ export default function HomeScreen() {
         </View>
 
 
-        {/* RESUMEN */}
+        {/* ============================================================ */}
+        {/* 15. RESUMEN */}
+        {/* ============================================================ */}
         <View style={styles.resumenSection}>
           <Text style={styles.sectionTitle}>Resumen rápido</Text>
           {jornadasFiltradas.length === 0 ? (
@@ -268,7 +330,9 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* MODAL PERSONALIZADO DE AVISO (ÉXITO / ERROR) */}
+      {/* ============================================================ */}
+      {/* 16. MODAL AVISO */}
+      {/* ============================================================ */}
       {modalAvisoVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -292,7 +356,13 @@ export default function HomeScreen() {
   );
 }
 
+/*
+ * ============================================================
+ * 17. ESTILOS
+ * ============================================================
+ */
 const styles = StyleSheet.create({
+  /* --- General --- */
   safeArea: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, paddingTop: 0, paddingBottom: 120, width: '100%', maxWidth: 560, alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
@@ -305,11 +375,13 @@ const styles = StyleSheet.create({
   logoMini: { width: 42, height: 42 },
   brandName: { fontSize: 22, fontWeight: '800', color: '#f8f9fa' },
   iconBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(10,31,22,0.72)', borderWidth: 1, borderColor: 'rgba(18,192,122,0.25)', justifyContent: 'center', alignItems: 'center' },
+  /* --- Selector de periodo --- */
   selectorContainer: { flexDirection: 'row', backgroundColor: 'rgba(10,31,22,0.72)', borderRadius: 999, padding: 3, marginBottom: 8, borderWidth: 1, borderColor: '#14532d' },
   selectorBtn: { flex: 1, paddingVertical: 6, alignItems: 'center', borderRadius: 999 },
   selectorBtnActive: { backgroundColor: '#12c07a' },
   selectorText: { color: '#93a3b8', fontSize: 12, fontWeight: '600' },
   selectorTextActive: { color: '#030805', fontWeight: 'bold' },
+  /* --- Tarjeta de total --- */
   cardTotal: { backgroundColor: 'rgba(13,46,32,0.88)', padding: 14, borderRadius: 20, marginBottom: 10, borderWidth: 1, borderColor: 'rgba(18,192,122,0.45)', shadowColor: '#12c07a', shadowOpacity: 0.25, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
   cardTotalTop: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
   cardIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: 'rgba(18,192,122,0.14)', justifyContent: 'center', alignItems: 'center' },
@@ -322,11 +394,13 @@ const styles = StyleSheet.create({
   montoRow: { flexDirection: 'row', alignItems: 'baseline' },
   montoTotal: { color: '#fff', fontSize: 32, fontWeight: '800' },
   montoDescuento: { color: '#ffb74d', fontSize: 18, fontWeight: '600' },
+  /* --- Botones --- */
   buttonColumn: { gap: 12, marginBottom: 14 },
   btnAction: { backgroundColor: '#12c07a', padding: 13, borderRadius: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, shadowColor: '#12c07a', shadowOpacity: 0.45, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   btnText: { color: '#030805', fontWeight: 'bold', fontSize: 16 },
   btnHistorial: { backgroundColor: '#0a1f16', borderWidth: 1, borderColor: '#12c07a', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
   btnHistorialText: { color: '#12c07a', fontWeight: '600', fontSize: 15 },
+  /* --- Resumen --- */
   resumenSection: { borderTopWidth: 1, borderColor: '#14532d', paddingTop: 20 },
   sectionTitle: { color: '#f8f9fa', fontSize: 18, marginBottom: 10, fontWeight: '600' },
   resumenText: { color: '#93a3b8', backgroundColor: 'rgba(10,31,22,0.5)', borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(18,192,122,0.3)', borderRadius: 16, padding: 18, textAlign: 'center', overflow: 'hidden' },
@@ -335,6 +409,7 @@ const styles = StyleSheet.create({
   jornadaFecha: { color: '#93a3b8', fontSize: 13, marginTop: 2 },
   jornadaTotal: { color: '#12c07a', fontWeight: 'bold', fontSize: 16 },
   smokeImage: { position: 'absolute', width: '100%', height: '100%', opacity: 1 },
+  /* --- Pantalla sin perfil --- */
   emptyContainer: { flex: 1, backgroundColor: 'transparent', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 30 },
   emptyIconContainer: { width: 160, height: 160, borderRadius: 80, overflow: 'hidden', justifyContent: 'center', alignItems: 'center', marginBottom: 28 },
   emptyLogo: { width: 160, height: 160 },
@@ -345,6 +420,7 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: '#04120c', fontWeight: '800', fontSize: 16 },
 
   // Estilos de los Modales
+  /* --- Modal aviso --- */
   modalOverlay: {
     flex: 1, marginBottom: -40,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
