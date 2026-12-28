@@ -1,3 +1,8 @@
+/*
+ * ============================================================
+ * 1. IMPORTS
+ * ============================================================
+ */
 import { Ionicons } from '@expo/vector-icons';
 import AppHeader from '../components/AppHeader';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -24,6 +29,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+/*
+ * ============================================================
+ * 2. TIPOS DE DATOS
+ * ============================================================
+ */
 interface ConceptoPerfil {
     id: string;
     label: string;
@@ -62,15 +72,30 @@ interface JornadaItem {
     descuentoMonto?: number;
 }
 
+/*
+ * ============================================================
+ * 3. COMPONENTE
+ * ============================================================
+ */
 let cacheJornadas: JornadaItem[] | null = null;
 
 export default function HistorialScreen() {
   const insets = useSafeAreaInsets();
     const router = useRouter();
+/*
+ * ============================================================
+ * 4. ESTADO
+ * ============================================================
+ */
 
     const [jornadas, setJornadas] = useState<JornadaItem[]>(cacheJornadas ?? []);
     const [busquedaHistorial, setBusquedaHistorial] = useState('');
     const [modalExportarVisible, setModalExportarVisible] = useState(false);
+/*
+ * ============================================================
+ * 5. EXPORTAR
+ * ============================================================
+ */
   const obtenerJornadas = async () => {
     const historial = await AsyncStorage.getItem('@cobriflex_historial_jornadas');
     const jornadas = historial ? JSON.parse(historial) : [];
@@ -78,6 +103,7 @@ export default function HistorialScreen() {
   };
   const fechaTxt = (j: any) => j.fecha ? new Date(j.fecha).toLocaleDateString('es-AR') : '-';
   const totalTxt = (j: any) => '$' + Math.round(j.totalFinal ?? j.total ?? 0).toLocaleString('es-AR');
+  /* --- Exportar a PDF --- */
   const exportarPDF = async () => {
     setModalExportarVisible(false);
     const jornadas = await obtenerJornadas();
@@ -142,6 +168,7 @@ export default function HistorialScreen() {
       }
     }
   };
+  /* --- Enviar por WhatsApp --- */
   const enviarWhatsApp = async () => {
     setModalExportarVisible(false);
     const jornadas = await obtenerJornadas();
@@ -166,6 +193,7 @@ export default function HistorialScreen() {
     if (Platform.OS === 'web') window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
     else await Share.share({ message: texto, title: 'Historial COBRIX' });
   };
+    /* --- Resto del estado --- */
 
     const [cargando, setCargando] = useState(cacheJornadas === null);
 
@@ -208,7 +236,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * ALERTAS
+     * 6. AVISOS
      * ============================================================
      */
 
@@ -225,7 +253,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * CARGA DEL HISTORIAL
+     * 7. CARGA DEL HISTORIAL
      * ============================================================
      */
 
@@ -272,7 +300,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * CARGAR PERFIL
+     * 8. CARGAR PERFIL DE LA JORNADA
      * ============================================================
      */
 
@@ -286,12 +314,8 @@ export default function HistorialScreen() {
         let perfil: any = null;
 
         try {
-            /*
-             * ----------------------------------------------------
-             * FORMATO ACTUAL:
-             * Un único perfil.
-             * ----------------------------------------------------
-             */
+            /* --- Formato actual --- */
+            /* Un único perfil. */
 
             const perfilUnicoData =
                 await AsyncStorage.getItem(
@@ -311,11 +335,7 @@ export default function HistorialScreen() {
                 }
             }
 
-            /*
-             * ----------------------------------------------------
-             * COMPATIBILIDAD CON PERFILES ANTERIORES
-             * ----------------------------------------------------
-             */
+            /* --- Compatibilidad con perfiles anteriores --- */
 
             if (!perfil) {
                 const perfilesData =
@@ -342,11 +362,7 @@ export default function HistorialScreen() {
             perfil = null;
         }
 
-        /*
-         * --------------------------------------------------------
-         * SI NO ENCONTRAMOS EL PERFIL
-         * --------------------------------------------------------
-         */
+        /* --- Si no encontramos el perfil --- */
 
         if (!perfil) {
             setConceptosPerfil([]);
@@ -359,11 +375,7 @@ export default function HistorialScreen() {
             };
         }
 
-        /*
-         * ========================================================
-         * ZONAS
-         * ========================================================
-         */
+        /* --- Zonas --- */
 
         const zonas: ZonaPerfil[] = Array.isArray(
             perfil.zonas
@@ -371,19 +383,11 @@ export default function HistorialScreen() {
             ? perfil.zonas
             : [];
 
-        /*
-         * ========================================================
-         * CONCEPTOS
-         * ========================================================
-         */
+        /* --- Conceptos --- */
 
         let conceptos: ConceptoPerfil[] = [];
 
-        /*
-         * --------------------------------------------------------
-         * CONCEPTOS PERSONALIZADOS
-         * --------------------------------------------------------
-         */
+        /* --- Conceptos personalizados --- */
 
         if (
             Array.isArray(
@@ -439,14 +443,8 @@ export default function HistorialScreen() {
                 ) as ConceptoPerfil[];
         }
 
-        /*
-         * --------------------------------------------------------
-         * COMPATIBILIDAD CON CONCEPTOS ANTIGUOS
-         *
-         * IMPORTANTE:
-         * Este bloque está UNA SOLA VEZ.
-         * --------------------------------------------------------
-         */
+        /* --- Compatibilidad con conceptos antiguos --- */
+        /* Este bloque está UNA SOLA VEZ. */
 
         if (
             conceptos.length === 0 &&
@@ -481,11 +479,7 @@ export default function HistorialScreen() {
                 ) as ConceptoPerfil[];
         }
 
-        /*
-         * --------------------------------------------------------
-         * GUARDAR EN ESTADO
-         * --------------------------------------------------------
-         */
+        /* --- Guardar en estado --- */
 
         setZonasDisponibles(zonas);
         setConceptosPerfil(conceptos);
@@ -499,7 +493,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * OBTENER ZONA
+     * 9. BUSCAR ZONA EN EL PERFIL
      * ============================================================
      */
 
@@ -517,7 +511,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * CALCULAR TOTALES
+     * 10. CALCULAR TOTALES
      * ============================================================
      */
 
@@ -593,9 +587,7 @@ export default function HistorialScreen() {
                     )
                 ) || 0;
 
-            /*
-             * SUMA
-             */
+            /* --- Suma --- */
 
             if (concepto.tipo === 'suma') {
                 if (cantidad > 0) {
@@ -616,9 +608,7 @@ export default function HistorialScreen() {
                 }
             }
 
-            /*
-             * RESTA
-             */
+            /* --- Resta --- */
 
             else if (
                 concepto.tipo === 'resta'
@@ -650,9 +640,7 @@ export default function HistorialScreen() {
                 }
             }
 
-            /*
-             * PORCENTAJE
-             */
+            /* --- Porcentaje --- */
 
             else if (
                 concepto.tipo ===
@@ -758,7 +746,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * ABRIR DETALLE
+     * 11. ABRIR DETALLE
      * ============================================================
      */
 
@@ -772,9 +760,7 @@ export default function HistorialScreen() {
         setEsEdicion(false);
         setMostrarSelectorZona(false);
 
-        /*
-         * FECHA
-         */
+        /* --- Fecha --- */
 
         if (jornada.fecha) {
             const d = new Date(
@@ -822,9 +808,7 @@ export default function HistorialScreen() {
             }
         }
 
-        /*
-         * CARGAMOS EL PERFIL
-         */
+        /* --- Cargamos el perfil --- */
 
         const datosPerfil =
             await cargarPerfilParaJornada(
@@ -839,9 +823,7 @@ export default function HistorialScreen() {
         const conceptos: ConceptoPerfil[] =
             datosPerfil.conceptos;
 
-        /*
-         * MAPEAR CANTIDADES
-         */
+        /* --- Mapear cantidades --- */
 
         const cantidadesMapeadas: {
             [key: string]: string;
@@ -879,7 +861,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * GUARDAR CAMBIOS
+     * 12. GUARDAR CAMBIOS
      * ============================================================
      */
 
@@ -1066,7 +1048,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * BORRAR JORNADA INDIVIDUAL
+     * 13. BORRAR JORNADA INDIVIDUAL
      * ============================================================
      */
 
@@ -1143,7 +1125,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * BORRAR TODO EL HISTORIAL
+     * 14. BORRAR TODO EL HISTORIAL
      * ============================================================
      */
 
@@ -1180,7 +1162,7 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * LOADING
+     * 15. PANTALLA DE CARGA
      * ============================================================
      */
 
@@ -1201,16 +1183,16 @@ export default function HistorialScreen() {
 
     /*
      * ============================================================
-     * RENDER
+     * 16. PANTALLA
      * ============================================================
      */
 
     return (
         <View style={[styles.container, { paddingTop: insets.top }]}>
             
-            {/* ================================================== */}
-            {/* HEADER */}
-            {/* ================================================== */}
+            {/* ============================================================ */}
+            {/* 17. ENCABEZADO */}
+            {/* ============================================================ */}
 
             <AppHeader />
             <View
@@ -1272,6 +1254,7 @@ export default function HistorialScreen() {
                     Registro de Jornadas
                 </Text>
             </View>
+            {/* --- Buscador --- */}
 
             {jornadas.length > 0 && (
                 <View style={[styles.resumenWrap, { marginBottom: 12 }]}>
@@ -1282,11 +1265,12 @@ export default function HistorialScreen() {
                     </View>
                 </View>
             )}
-            {/* ================================================== */}
-            {/* LISTADO */}
-            {/* ================================================== */}
+            {/* ============================================================ */}
+            {/* 18. LISTADO */}
+            {/* ============================================================ */}
 
             {jornadas.length > 0 && (
+                // --- Resumen: total, jornadas y promedio ---
                 <View style={styles.resumenWrap}>
                     <View style={styles.resumenCard}>
                         <View style={styles.resumenItem}><Text style={styles.resumenLabel}>TOTAL ACUMULADO</Text><Text style={styles.resumenTotal}>${jornadas.reduce((s,j)=>s+Number(j.totalFinal||0),0).toLocaleString('es-AR',{maximumFractionDigits:0})}</Text></View>
@@ -1339,6 +1323,7 @@ export default function HistorialScreen() {
 <TouchableOpacity style={styles.emptyButton} activeOpacity={0.85} onPress={() => router.push('/nueva-ruta')}><Ionicons name='add-circle' size={22} color='#030805' /><Text style={styles.emptyButtonText}>Nueva Jornada</Text></TouchableOpacity>
                 </View>
             ) : (
+                // --- Lista de jornadas ---
                 <FlatList
                     data={jornadas.filter(j => { const q = busquedaHistorial.toLowerCase().trim(); if (!q) return true; const fecha = j.fecha ? new Date(j.fecha).toLocaleDateString('es-AR') : ''; return (j.zona||'').toLowerCase().includes(q) || fecha.includes(q) || String(Math.round(Number(j.totalFinal||0))).includes(q.replace(/[^0-9]/g,'')) && q.replace(/[^0-9]/g,'').length > 0; })}
                     keyExtractor={(
@@ -1435,9 +1420,9 @@ export default function HistorialScreen() {
                 />
             )}
 
-            {/* ================================================== */}
-            {/* MODAL DETALLE */}
-            {/* ================================================== */}
+            {/* ============================================================ */}
+            {/* 19. MODAL DETALLE */}
+            {/* ============================================================ */}
 
       {
                     modalDetalleVisible
@@ -1458,7 +1443,7 @@ export default function HistorialScreen() {
                                 styles.ticketContent
                             }
                         >
-                            {/* HEADER DEL TICKET */}
+                            {/* --- Encabezado del ticket --- */}
 
                             <View
                                 style={
@@ -1517,7 +1502,7 @@ export default function HistorialScreen() {
                                         : 'Resumen Guardado'}
                                 </Text>
 
-                                {/* CABECERA EDICION */}
+                                {/* --- Encabezado de edición --- */}
 
                                 {esEdicion ? (
                                     <View
@@ -1525,7 +1510,7 @@ export default function HistorialScreen() {
                                             styles.edicionHeaderContainer
                                         }
                                     >
-                                        {/* ZONA */}
+                                        {/* --- Zona --- */}
 
                                         <View
                                             style={{
@@ -1636,7 +1621,7 @@ export default function HistorialScreen() {
                                             )}
                                         </View>
 
-                                        {/* FECHA */}
+                                        {/* --- Fecha --- */}
 
                                         <View
                                             style={{
@@ -1763,7 +1748,7 @@ export default function HistorialScreen() {
                                 )}
                             </View>
 
-                            {/* CUERPO */}
+                            {/* --- Detalle de conceptos --- */}
 
                             <ScrollView
                                 style={
@@ -1789,7 +1774,7 @@ export default function HistorialScreen() {
                                         : 'Ticket de la jornada:'}
                                 </Text>
 
-                                {/* EDICION */}
+                                {/* --- Edición --- */}
 
                                 {esEdicion ? (
                                     conceptosPerfil.length ===
@@ -2112,7 +2097,7 @@ export default function HistorialScreen() {
                                     </>
                                 )}
 
-                                {/* TOTAL */}
+                                {/* --- Total --- */}
 
                                 {(() => {
                                     const zona =
@@ -2212,7 +2197,7 @@ export default function HistorialScreen() {
                                 })()}
                             </ScrollView>
 
-                            {/* BOTONES */}
+                            {/* --- Botones --- */}
 
                             <View
                                 style={
@@ -2340,9 +2325,9 @@ export default function HistorialScreen() {
                 </KeyboardAvoidingView>
             </View>)}
 
-            {/* ================================================== */}
-            {/* MODAL AVISO */}
-            {/* ================================================== */}
+            {/* ============================================================ */}
+            {/* 20. MODAL AVISO */}
+            {/* ============================================================ */}
 
       {
                     modalAvisoVisible
@@ -2452,6 +2437,9 @@ export default function HistorialScreen() {
                                     {callbackAviso ? 'Sí, eliminar' : 'Aceptar'}
                                 </Text>
                             </TouchableOpacity></View>)}</View></View></View>)}
+            {/* ============================================================ */}
+            {/* 21. MODAL EXPORTAR */}
+            {/* ============================================================ */}
         
       {modalExportarVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
                 <View style={styles.modalOverlay}>
@@ -2476,9 +2464,9 @@ export default function HistorialScreen() {
 }
 
 /*
- * ================================================================
- * ESTILOS
- * ================================================================
+ * ============================================================
+ * 22. ESTILOS
+ * ============================================================
  */
 
 const styles = StyleSheet.create({
@@ -2649,11 +2637,7 @@ const styles = StyleSheet.create({
 
     emptySubtitle: { fontSize: 14, color: '#8fa89c', textAlign: 'center', lineHeight: 21, maxWidth: 320 }, emptyButton: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#12c07a', borderRadius: 14, paddingVertical: 18, paddingHorizontal: 22, marginTop: 24 }, emptyButtonText: { color: '#030805', fontSize: 15, fontWeight: '800' },
 
-    /*
-     * ============================================================
-     * MODALES
-     * ============================================================
-     */
+    /* --- Modales --- */
 
     modalOverlay: {
         flex: 1, marginBottom: -40,
@@ -2825,11 +2809,7 @@ const styles = StyleSheet.create({
 
     ticketCancelButtonText: { color: '#12c07a', fontWeight: 'bold', fontSize: 15 },
 
-    /*
-     * ============================================================
-     * MODAL AVISO
-     * ============================================================
-     */
+    /* --- Modal aviso --- */
 
     modalContent: { overflow: 'hidden', backgroundColor: '#030805', borderRadius: 26, padding: 34, width: '92%', maxWidth: 420, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(18,192,122,0.3)' },
 
@@ -2857,11 +2837,7 @@ const styles = StyleSheet.create({
 
     modalButtonPrimaryText: { color: '#030805', fontWeight: 'bold', fontSize: 15 },
 
-    /*
-     * ============================================================
-     * EDICION
-     * ============================================================
-     */
+    /* --- Edición --- */
 
     ediciontopBar: { width: '92%', maxWidth: 420, alignSelf: 'center', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 14 },
     edicionHeaderContainer: {
