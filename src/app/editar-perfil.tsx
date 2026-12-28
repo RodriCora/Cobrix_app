@@ -1,3 +1,8 @@
+/*
+ * ============================================================
+ * 1. IMPORTS
+ * ============================================================
+ */
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -20,6 +25,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+/*
+ * ============================================================
+ * 2. TIPOS Y CONSTANTES
+ * ============================================================
+ */
 interface Concepto {
   id: string;
   label: string;
@@ -55,15 +65,27 @@ const COLORES_CONCEPTO: { [key: string]: { bg: string; borde: string } } = {
 
 const ICONOS_CONCEPTO: { [key: string]: string } = { paquete: 'package-variant-closed', hora: 'clock', kilometro: 'map-marker-distance', combustible: 'gas-station', peaje: 'road-variant', gastos_extra: 'cash-minus', descuento_porcentaje: 'percent' };
 
+/*
+ * ============================================================
+ * 3. COMPONENTE
+ * ============================================================
+ */
 export default function PerfilScreen() {
+  /*
+   * ============================================================
+   * 4. ESTADO
+   * ============================================================
+   */
   const router = useRouter();
   const pathname = usePathname();
   const destino = pathname === '/nuevo-perfil' ? '/' : '/configuracion';
+  /* --- Datos generales --- */
 
   const [cargando, setCargando] = useState(true);
   const [nombrePerfil, setNombrePerfil] = useState('');
   const [diaInicio, setDiaInicio] = useState('1');
   const [diaFin, setDiaFin] = useState('31');
+  /* --- Zonas --- */
   
   const [zonas, setZonas] = useState<Zona[]>([
     { 
@@ -84,20 +106,28 @@ export default function PerfilScreen() {
   const [alturaTeclado, setAlturaTeclado] = useState(0);
   const [focoConcepto, setFocoConcepto] = useState<string | null>(null);
   const [nombreNuevaZona, setNombreNuevaZona] = useState('');
+  /* --- Conceptos --- */
   
   const [listaConceptos, setListaConceptos] = useState<Concepto[]>(CONCEPTOS_INICIALES);
   const [mostrarInputPersonalizado, setMostrarInputPersonalizado] = useState(false);
   const [nuevoConceptoTexto, setNuevoConceptoTexto] = useState('');
+  /* --- Modal aviso --- */
 
   const [modalAvisoVisible, setModalAvisoVisible] = useState(false);
   const [tituloAviso, setTituloAviso] = useState('');
   const [mensajeAviso, setMensajeAviso] = useState('');
   const [callbackAviso, setCallbackAviso] = useState<(() => void) | null>(null);
+  /* --- Modal confirmacion --- */
 
   const [modalConfirmacionVisible, setModalConfirmacionVisible] = useState(false);
   const [tituloConfirmacion, setTituloConfirmacion] = useState('');
   const [mensajeConfirmacion, setMensajeConfirmacion] = useState('');
   const [accionConfirmacion, setAccionConfirmacion] = useState<(() => void) | null>(null);
+  /*
+   * ============================================================
+   * 5. CARGA DEL PERFIL
+   * ============================================================
+   */
 
   useEffect(() => {
     cargarPerfilGuardado();
@@ -126,6 +156,11 @@ export default function PerfilScreen() {
       setCargando(false);
     }
   };
+  /*
+   * ============================================================
+   * 6. MODALES
+   * ============================================================
+   */
 
   const mostrarAlerta = (titulo: string, mensaje: string, onOk?: () => void) => {
     setTituloAviso(titulo);
@@ -140,6 +175,11 @@ export default function PerfilScreen() {
     setAccionConfirmacion(() => onConfirm);
     setModalConfirmacionVisible(true);
   };
+  /*
+   * ============================================================
+   * 7. CONCEPTOS
+   * ============================================================
+   */
 
   const toggleConcepto = (id: string) => {
     const activando = !zonas[zonaActivaIndex]?.conceptosActivos?.[id];
@@ -169,6 +209,11 @@ export default function PerfilScreen() {
       return nuevasZonas;
     });
   };
+  /*
+   * ============================================================
+   * 8. ZONAS
+   * ============================================================
+   */
 
   const agregarZonaPropia = () => {
     if (!nombreNuevaZona.trim()) {
@@ -214,6 +259,11 @@ export default function PerfilScreen() {
       }
     );
   };
+  /*
+   * ============================================================
+   * 9. CONCEPTO PERSONALIZADO
+   * ============================================================
+   */
 
   const agregarConceptoPersonalizado = () => {
     if (!nuevoConceptoTexto.trim()) return;
@@ -240,6 +290,11 @@ export default function PerfilScreen() {
     setNuevoConceptoTexto('');
     setMostrarInputPersonalizado(false);
   };
+  /*
+   * ============================================================
+   * 10. GUARDAR PERFIL
+   * ============================================================
+   */
 
   const guardarPerfil = async () => {
     if (!nombrePerfil.trim()) {
@@ -266,6 +321,11 @@ export default function PerfilScreen() {
       mostrarAlerta('Error', 'No se pudo guardar el perfil.');
     }
   };
+  /*
+   * ============================================================
+   * 11. SCROLL Y TECLADO
+   * ============================================================
+   */
 
   const scrollRef = useRef<ScrollView>(null);
   const offsetRef = useRef(0);
@@ -278,6 +338,11 @@ export default function PerfilScreen() {
   const asegurarVisible = (id: string) => { const nodo = refsTarjetas.current[id]; const corregir = (animado: boolean) => { scrollRef.current?.measureInWindow?.((_sx: number, sy: number, _sw: number, sh: number) => { nodo?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => { const km = (Keyboard as any).metrics?.(); const limite = Math.min(km ? km.screenY : sy + sh, sy + sh) - 32; if (y + h > limite) { const destino = offsetRef.current + (y + h - limite); setScrollLibre(true); setTimeout(() => { scrollRef.current?.scrollTo({ y: destino, animated: animado }); setTimeout(() => setScrollLibre(false), 900); }, 60); } }); }); }; const km0 = (Keyboard as any).metrics?.(); if (km0) { setTimeout(() => corregir(true), 80); } else { const sub = Keyboard.addListener('keyboardDidShow', () => { sub.remove(); corregir(true); }); } };
 
   useEffect(() => { const s = Keyboard.addListener('keyboardDidShow', e => setAlturaTeclado(e.endCoordinates.height)); const h = Keyboard.addListener('keyboardDidHide', () => setAlturaTeclado(0)); return () => { s.remove(); h.remove(); }; }, []);
+  /*
+   * ============================================================
+   * 12. PANTALLA DE CARGA
+   * ============================================================
+   */
 
   if (cargando) {
     return (
@@ -287,8 +352,16 @@ export default function PerfilScreen() {
     );
   }
 
+  /*
+   * ============================================================
+   * 13. PANTALLA
+   * ============================================================
+   */
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right', 'bottom']}>
+      {/* ============================================================ */}
+      {/* 14. ENCABEZADO */}
+      {/* ============================================================ */}
       
       <View style={styles.headerContainer}><TouchableOpacity onPress={() => router.replace(destino as any)} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 4 }}><MaterialCommunityIcons name='arrow-left' size={22} color='#12c07a' /><Text style={{ color: '#12c07a', fontSize: 15, fontWeight: '700' }}>Volver</Text></TouchableOpacity>
         <Text style={styles.screenTitle}>Configurar Perfil</Text>
@@ -306,7 +379,9 @@ export default function PerfilScreen() {
           keyboardShouldPersistTaps="handled" onScroll={e => { offsetRef.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}
         >
           
-          {/* SECCIÓN 1: DATOS GENERALES Y CICLO */}
+          {/* ============================================================ */}
+          {/* 15. DATOS GENERALES Y CICLO */}
+          {/* ============================================================ */}
           <View style={styles.cardSection}>
             <Text style={styles.cardSectionTitle}>Información General</Text>
             
@@ -349,7 +424,9 @@ export default function PerfilScreen() {
             </View>
           </View>
 
-          {/* SECCIÓN 2: ZONAS */}
+          {/* ============================================================ */}
+          {/* 16. ZONAS */}
+          {/* ============================================================ */}
           <View style={styles.cardSection}>
             <Text style={styles.cardSectionTitle}>Zonas de Trabajo</Text>
             <Text style={styles.cardSectionDesc}>Gestiona las zonas independientes para tu operación.</Text>
@@ -373,7 +450,9 @@ export default function PerfilScreen() {
             )}
           </View>
 
-          {/* SECCIÓN 3: CONCEPTOS Y TARIFAS */}
+          {/* ============================================================ */}
+          {/* 17. CONCEPTOS Y TARIFAS */}
+          {/* ============================================================ */}
           {!mostrarInputZona && (
             <View style={styles.cardSection}>
               <View style={styles.zoneHeaderRow}>
@@ -472,7 +551,9 @@ export default function PerfilScreen() {
             </View>
           )}
 
-          {/* BOTÓN FINAL DE GUARDAR */}
+          {/* ============================================================ */}
+          {/* 18. BOTON GUARDAR */}
+          {/* ============================================================ */}
           {!mostrarInputZona && !mostrarInputPersonalizado && (<View style={styles.footerContainer}>
             <TouchableOpacity onPress={guardarPerfil} activeOpacity={0.85}><LinearGradient colors={['#12c07a', '#12c07a']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.primaryButtonFull}>
               <MaterialCommunityIcons name='check' size={22} color='#06210f' /><Text style={styles.primaryButtonText}>Guardar Perfil</Text></LinearGradient>
@@ -482,7 +563,9 @@ export default function PerfilScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* MODAL PERSONALIZADO DE AVISO */}
+      {/* ============================================================ */}
+      {/* 19. MODAL AVISO */}
+      {/* ============================================================ */}
       {modalAvisoVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
@@ -506,7 +589,9 @@ export default function PerfilScreen() {
         </View>
       </View>)}
 
-      {/* MODAL PERSONALIZADO DE CONFIRMACIÓN */}
+      {/* ============================================================ */}
+      {/* 20. MODAL CONFIRMACION */}
+      {/* ============================================================ */}
       {modalConfirmacionVisible && (<View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, elevation: 999, backgroundColor: '#000000' }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', bottom: -330, left: -170, width: 260, height: 460, opacity: 0.75, transform: [{ rotate: '20deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} /><Image source={require('../../assets/humo-transparente.png')} style={{ position: 'absolute', top: -310, right: -150, width: 260, height: 460, opacity: 0.8, transform: [{ rotate: '-12deg' }] }} resizeMode='contain' {...({ pointerEvents: 'none' } as any)} />
@@ -543,6 +628,12 @@ export default function PerfilScreen() {
   );
 }
 
+/*
+ * ============================================================
+ * 21. COMPONENTES
+ * ============================================================
+ */
+/* --- ZonaTabs --- */
 function ZonaTabs({ zonas, zonaActivaIndex, onSelectZona, onDeleteZona, onOpenAddZona, mostrarInputZona }: any) {
   return (
     <View style={[styles.zonasTabs, { flexWrap: 'wrap', gap: 8 }]}>
@@ -570,6 +661,7 @@ function ZonaTabs({ zonas, zonaActivaIndex, onSelectZona, onDeleteZona, onOpenAd
   );
 }
 
+/* --- ZonaInputBox --- */
 function ZonaInputBox({ nombreNuevaZona, onChangeNombre, onCancel, onSave, onFocus }: any) {
   return (
     <View style={styles.customInputBoxInside}>
@@ -593,12 +685,19 @@ function ZonaInputBox({ nombreNuevaZona, onChangeNombre, onCancel, onSave, onFoc
   );
 }
 
+/*
+ * ============================================================
+ * 22. ESTILOS
+ * ============================================================
+ */
 const styles = StyleSheet.create({
+  /* --- General --- */
   container: { flex: 1 },
   smokeImage: { position: 'absolute', width: '100%', height: '100%', opacity: 0.9 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   scrollContainer: { flex: 1 },
   scrollContent: { padding: 18, paddingTop: 4, paddingBottom: 30, width: '100%', maxWidth: 760, alignSelf: 'center' }, // <--- Padding extendido para visibilidad con teclado
+  /* --- Encabezado --- */
   
   headerContainer: {
     paddingHorizontal: 18,
@@ -608,6 +707,7 @@ const styles = StyleSheet.create({
   },
   screenTitle: { fontSize: 27, fontWeight: '800', color: '#f8f9fa', marginBottom: 6 },
   screenSubtitle: { fontSize: 13, color: '#93a3b8', lineHeight: 18 },
+  /* --- Tarjetas --- */
 
   cardSection: {
     backgroundColor: 'rgba(11, 22, 36, 0.35)',
@@ -638,6 +738,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  /* --- Datos generales --- */
 
   inputLabel: {
     fontSize: 13,
@@ -699,6 +800,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     padding: 0 
   },
+  /* --- Zonas --- */
 
   zonasTabs: { flexDirection: 'row', marginVertical: 6 },
   zonaTabContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(90, 140, 170, 0.35)', overflow: 'hidden' },
@@ -710,6 +812,7 @@ const styles = StyleSheet.create({
   deleteTabIconText: { color: '#34d399', fontWeight: 'bold', fontSize: 14 },
   addZonaTab: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 11, paddingVertical: 7, borderRadius: 20, borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', backgroundColor: 'rgba(5, 11, 20, 0.35)' },
   addZonaTabText: { color: '#12c07a', fontWeight: '600', fontSize: 13 },
+  /* --- Conceptos --- */
 
   conceptsListContainer: {
     marginTop: 4,
@@ -746,6 +849,7 @@ const styles = StyleSheet.create({
   checkboxLabel: { color: '#93a3b8', fontSize: 10 },
   activeIndicatorContainer: { paddingHorizontal: 8, paddingVertical: 4 },
   activeIndicatorText: { color: '#12c07a', fontWeight: 'bold', fontSize: 13 },
+  /* --- Nueva zona / concepto --- */
 
   customInputBoxInside: { backgroundColor: 'rgba(5, 11, 20, 0.35)', borderRadius: 12, padding: 14, marginTop: 10, borderWidth: 1, borderColor: '#12c07a' },
   customInputBox: { backgroundColor: 'rgba(11, 22, 36, 0.35)', borderRadius: 12, padding: 16, marginVertical: 10, borderWidth: 1, borderColor: '#12c07a' },
@@ -756,13 +860,16 @@ const styles = StyleSheet.create({
   cancelCustomText: { color: '#93a3b8', fontSize: 13 },
   saveCustomButton: { backgroundColor: '#12c07a', paddingVertical: 8, paddingHorizontal: 14, borderRadius: 6 },
   saveCustomText: { color: '#050b14', fontWeight: 'bold', fontSize: 13 },
+  /* --- Agregar concepto --- */
 
   addCustomConceptBtn: { borderWidth: 1, borderColor: '#12c07a', borderStyle: 'dashed', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 8, backgroundColor: 'rgba(11, 22, 36, 0.35)' },
   addCustomConceptText: { color: '#12c07a', fontWeight: '600', fontSize: 14 },
+  /* --- Boton guardar --- */
 
   footerContainer: { marginTop: 10, marginBottom: 8 },
   primaryButtonFull: { borderRadius: 14, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%', shadowColor: '#10b981', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 18, elevation: 5 },
   primaryButtonText: { color: '#050b14', fontWeight: 'bold', fontSize: 16 },
+  /* --- Modales --- */
 
   modalOverlay: {
     flex: 1, marginBottom: -40,
