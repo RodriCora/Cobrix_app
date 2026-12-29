@@ -4,7 +4,7 @@
     "slug": "cobrix",
     "version": "2.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/logo.png",
     "scheme": "cobrix",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#04120c",
@@ -13,10 +13,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#04120c",
+        "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.rodricora.cobrix",
@@ -26,14 +24,14 @@
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },
-    "plugins": [
+"plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
           "backgroundColor": "#04120c",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "image": "./assets/logo-transparente.png",
+          "imageWidth": 180
         }
       ]
     ],
