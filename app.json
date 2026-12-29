@@ -19,7 +19,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.KalcuPacKApp2.x0",
+      "package": "com.rodricora.cobrix",
       "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
