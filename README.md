@@ -6,12 +6,13 @@ App para gestionar rutas de cobranza: perfiles de clientes, historial de pagos y
 
 - Inicio: resumen de la ruta del día
 - Nueva ruta
+- Nuevo perfil
 - Editar perfil
 - Historial de pagos
 - Configuración
-- Nuevo perfil (próximamente)
 - Facturación (próximamente)
 - Estadísticas (próximamente)
+- Login con Google (próximamente)
 
 ## Cómo correrla
 
